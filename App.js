@@ -46,6 +46,54 @@ const trackIcons = {
   3: Palette,
 };
 
+const EXTERNAL_API_URL = 'https://jsonplaceholder.typicode.com';
+
+async function fetchExternalPosts() {
+  const response = await fetch(`${EXTERNAL_API_URL}/posts?userId=1`);
+  if (!response.ok) {
+    throw new Error('Não foi possível consultar a API externa.');
+  }
+  const payload = await response.json();
+  return Array.isArray(payload) ? payload.slice(0, 3) : [];
+}
+
+async function createExternalFeedback() {
+  const response = await fetch(`${EXTERNAL_API_URL}/posts`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      title: 'Feedback LearnHub',
+      body: 'Recomendação de conteúdo enviada via API externa em modo demonstração.',
+      userId: 1,
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error('Não foi possível enviar o feedback para o serviço externo.');
+  }
+
+  return response.json();
+}
+
+async function updateExternalFeedback(postId, currentTitle) {
+  const response = await fetch(`${EXTERNAL_API_URL}/posts/${postId}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      id: postId,
+      title: `${currentTitle} — atualizado`,
+      body: 'Registro atualizado via API externa para validar a comunicação HTTP.',
+      userId: 1,
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error('Não foi possível atualizar o registro no serviço externo.');
+  }
+
+  return response.json();
+}
+
 // Shared control: keyboard focus, touch target and accessible button semantics.
 function Action({ style, children, onFocus, onBlur, ...props }) {
   const [focused, setFocused] = useState(false);
@@ -200,6 +248,61 @@ function HomeScreen({ isFocused, onOpenCourse, query, setQuery, category, setCat
   );
   const lastFilters = useRef({ query, category });
   const [searchFeedback, setSearchFeedback] = useState('');
+  const [externalStatus, setExternalStatus] = useState('loading');
+  const [externalPosts, setExternalPosts] = useState([]);
+  const [externalError, setExternalError] = useState('');
+
+  const loadExternalPosts = async () => {
+    setExternalStatus('loading');
+    setExternalError('');
+    try {
+      const posts = await fetchExternalPosts();
+      if (!posts.length) {
+        setExternalStatus('empty');
+        setExternalPosts([]);
+        return;
+      }
+      setExternalPosts(posts);
+      setExternalStatus('success');
+    } catch (error) {
+      setExternalStatus('error');
+      setExternalError(error.message || 'Erro ao consultar a API externa.');
+    }
+  };
+
+  const createExternalItem = async () => {
+    setExternalStatus('loading');
+    setExternalError('');
+    try {
+      const created = await createExternalFeedback();
+      setExternalPosts(current => [created, ...current]);
+      setExternalStatus('success');
+      announce('Feedback enviado com sucesso para a API externa.');
+    } catch (error) {
+      setExternalStatus('error');
+      setExternalError(error.message || 'Erro ao enviar feedback.');
+    }
+  };
+
+  const updateExternalItem = async () => {
+    if (!externalPosts.length) {
+      setExternalStatus('empty');
+      return;
+    }
+    setExternalStatus('loading');
+    setExternalError('');
+    try {
+      const first = externalPosts[0];
+      const updated = await updateExternalFeedback(first.id, first.title || 'Feedback');
+      setExternalPosts(current => [updated, ...current.filter(item => item.id !== updated.id)].slice(0, 3));
+      setExternalStatus('success');
+      announce('Registro atualizado com sucesso no serviço externo.');
+    } catch (error) {
+      setExternalStatus('error');
+      setExternalError(error.message || 'Erro ao atualizar o feedback externo.');
+    }
+  };
+
   useEffect(() => {
     if (!isFocused) return;
     if (lastFilters.current.query === query && lastFilters.current.category === category) return;
@@ -213,6 +316,11 @@ function HomeScreen({ isFocused, onOpenCourse, query, setQuery, category, setCat
     }, 800);
     return () => clearTimeout(timer);
   }, [isFocused, query, category, visibleCourses.length]);
+
+  useEffect(() => {
+    loadExternalPosts();
+  }, []);
+
   return (
     <View>
       <Text style={styles.description}>Busque um curso ou escolha uma categoria. Abra um curso para conhecer os detalhes e fazer uma matrícula de demonstração.</Text>
@@ -226,6 +334,28 @@ function HomeScreen({ isFocused, onOpenCourse, query, setQuery, category, setCat
         <Action style={styles.primaryButton} onPress={() => onOpenCourse(courses[0].id)} accessibilityLabel={`Ver curso em destaque: ${courses[0].title}`}>
           <Text style={styles.primaryButtonText}>Ver curso em destaque</Text>
         </Action>
+      </View>
+
+      <View style={styles.externalCard}>
+        <Text accessibilityRole="header" style={styles.sectionTitle}>Comunidade externa</Text>
+        <Text style={styles.description}>Dados consultados em uma API pública, com estados de carregamento, sucesso, erro e ausência de dados.</Text>
+
+        {externalStatus === 'loading' && <Text style={styles.description}>Carregando recomendações externas...</Text>}
+        {externalStatus === 'error' && <Text style={styles.errorText}>{externalError}</Text>}
+        {externalStatus === 'empty' && <Text style={styles.description}>Nenhum dado disponível no serviço externo no momento.</Text>}
+
+        {externalStatus === 'success' && externalPosts.map((post) => (
+          <View key={post.id} style={styles.externalItem}>
+            <Text style={styles.externalItemTitle}>{post.title}</Text>
+            <Text style={styles.externalItemBody}>{post.body}</Text>
+          </View>
+        ))}
+
+        <View style={styles.externalActionRow}>
+          <Action style={styles.secondaryButton} onPress={loadExternalPosts}><Text style={styles.secondaryButtonText}>Atualizar</Text></Action>
+          <Action style={styles.secondaryButton} onPress={createExternalItem}><Text style={styles.secondaryButtonText}>Enviar feedback</Text></Action>
+          <Action style={styles.secondaryButton} onPress={updateExternalItem}><Text style={styles.secondaryButtonText}>Atualizar item</Text></Action>
+        </View>
       </View>
 
       <View style={styles.searchBar}>
@@ -902,6 +1032,48 @@ const styles = StyleSheet.create({
   },
   tabTextActive: {
     color: '#5b4ef5',
+  },
+  externalCard: {
+    backgroundColor: '#fff',
+    borderRadius: 18,
+    padding: 16,
+    marginBottom: 18,
+    borderWidth: 1,
+    borderColor: '#eef2f7',
+  },
+  externalItem: {
+    backgroundColor: '#f8fafc',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+  },
+  externalItemTitle: {
+    color: '#111827',
+    fontWeight: '700',
+    fontSize: 15,
+    marginBottom: 6,
+  },
+  externalItemBody: {
+    color: '#374151',
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  externalActionRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginTop: 12,
+  },
+  errorText: {
+    color: '#b91c1c',
+    backgroundColor: '#fef2f2',
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 12,
+    fontSize: 14,
+    fontWeight: '600',
   },
 });
 
