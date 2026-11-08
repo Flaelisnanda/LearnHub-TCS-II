@@ -2,8 +2,26 @@ import { useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { courses, plans } from './mockData';
 import { createLearningRepository, emptyLearning } from './learningRepository';
+import { createRemoteStorage } from './apiStorage';
 
-const repository = createLearningRepository(AsyncStorage, courses, plans);
+const remoteStorage = createRemoteStorage();
+const repository = createLearningRepository({
+  async getItem(key) {
+    try {
+      return await remoteStorage.getItem(key);
+    } catch {
+      return AsyncStorage.getItem(key);
+    }
+  },
+  async setItem(key, value) {
+    try {
+      await remoteStorage.setItem(key, value);
+      return;
+    } catch {
+      await AsyncStorage.setItem(key, value);
+    }
+  },
+}, courses, plans);
 
 export function useLearningStorage() {
   const [data, setData] = useState(emptyLearning);
