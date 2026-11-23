@@ -13,8 +13,27 @@
     "assetBundlePatterns": [
       "**/*"
     ],
-    "splash": {
-      "backgroundColor": "#f5f7ff"
-    }
+    "ios": {
+      "infoPlist": {
+        "NSCameraUsageDescription": "O LearnHub usa a câmera apenas para você tirar a foto do seu perfil de aluno. A foto é opcional e fica salva somente neste dispositivo.",
+        "NSPhotoLibraryUsageDescription": "O LearnHub acessa suas fotos apenas para você escolher a foto do seu perfil de aluno. A foto é opcional e fica salva somente neste dispositivo."
+      }
+    },
+    "android": {
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.READ_MEDIA_IMAGES"
+      ]
+    },
+    "plugins": [
+      "expo-status-bar",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "O LearnHub usa a câmera apenas para você tirar a foto do seu perfil de aluno. A foto é opcional e fica salva somente neste dispositivo.",
+          "photosPermission": "O LearnHub acessa suas fotos apenas para você escolher a foto do seu perfil de aluno. A foto é opcional e fica salva somente neste dispositivo."
+        }
+      ]
+    ]
   }
 }

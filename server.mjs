@@ -31,7 +31,51 @@ const plans = [
   { id: 3, name: 'Premium', price: 'R$ 99,90' },
 ];
 
-const emptyLearning = () => ({ version: 1, enrolled: [], completed: {}, planId: null });
+const AVATAR_SOURCES = ['camera', 'library'];
+const MAX_AVATAR_URI_LENGTH = 1_500_000;
+const MAX_DISPLAY_NAME_LENGTH = 60;
+
+const emptyProfile = () => ({ displayName: '', avatarUri: null, avatarSource: null, avatarUpdatedAt: null });
+const emptyLearning = () => ({ version: 1, enrolled: [], completed: {}, planId: null, profile: emptyProfile() });
+
+// Mirrors src/learningRepository.js: the learner profile (name and the photo
+// captured from the device) is part of the persisted snapshot since etapa 7.
+function validateProfile(profile) {
+  if (profile === undefined || profile === null) {
+    return emptyProfile();
+  }
+
+  if (typeof profile !== 'object' || Array.isArray(profile)) {
+    throw new Error('Invalid profile');
+  }
+
+  const { displayName = '', avatarUri = null, avatarSource = null, avatarUpdatedAt = null } = profile;
+
+  if (typeof displayName !== 'string' || displayName.length > MAX_DISPLAY_NAME_LENGTH) {
+    throw new Error('Invalid profile name');
+  }
+
+  if (avatarUri === null) {
+    if (avatarSource !== null || avatarUpdatedAt !== null) {
+      throw new Error('Invalid avatar metadata');
+    }
+    return { displayName, avatarUri: null, avatarSource: null, avatarUpdatedAt: null };
+  }
+
+  if (typeof avatarUri !== 'string' || !avatarUri || avatarUri.length > MAX_AVATAR_URI_LENGTH) {
+    throw new Error('Invalid avatar reference');
+  }
+
+  if (!AVATAR_SOURCES.includes(avatarSource)) {
+    throw new Error('Invalid avatar source');
+  }
+
+  if (typeof avatarUpdatedAt !== 'string' || Number.isNaN(Date.parse(avatarUpdatedAt))) {
+    throw new Error('Invalid avatar timestamp');
+  }
+
+  return { displayName, avatarUri, avatarSource, avatarUpdatedAt };
+}
 
 let learning = emptyLearning();
 
@@ -55,11 +99,12 @@ function validateLearning(data) {
     }
   }
 
-  return data;
+  return { ...data, profile: validateProfile(data.profile) };
 }
 
 app.use(cors());
-app.use(express.json());
+// Avatars travel inline as data URIs, so the default 100kb body limit is raised.
+app.use(express.json({ limit: '4mb' }));
 
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, service: 'learnhub-api', status: 'online' });

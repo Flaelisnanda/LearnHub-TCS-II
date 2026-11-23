@@ -1,6 +1,42 @@
 // Storage is injected so persistence can be verified without a device.
 export const STORAGE_KEY = '@learnhub/learning-v1';
-export const emptyLearning = () => ({ version: 1, enrolled: [], completed: {}, planId: null });
+
+// Avatars are stored inline (data URI or local file URI) inside the snapshot.
+// The cap keeps a single photo from exhausting AsyncStorage / localStorage quota.
+export const MAX_AVATAR_URI_LENGTH = 1_500_000;
+export const MAX_DISPLAY_NAME_LENGTH = 60;
+export const AVATAR_SOURCES = ['camera', 'library'];
+const AVATAR_URI_SCHEMES = ['data:image/', 'file:', 'content:', 'blob:', 'ph://', 'assets-library://', 'http://', 'https://'];
+
+export const emptyProfile = () => ({ displayName: '', avatarUri: null, avatarSource: null, avatarUpdatedAt: null });
+export const emptyLearning = () => ({ version: 1, enrolled: [], completed: {}, planId: null, profile: emptyProfile() });
+
+export function isSupportedAvatarUri(uri) {
+  return typeof uri === 'string' && uri.length > 0 && uri.length <= MAX_AVATAR_URI_LENGTH &&
+    AVATAR_URI_SCHEMES.some(scheme => uri.startsWith(scheme));
+}
+
+// Snapshots written before etapa 7 have no profile: they are migrated to an empty one.
+export function validateProfile(profile) {
+  if (profile === undefined || profile === null) return emptyProfile();
+  if (typeof profile !== 'object' || Array.isArray(profile)) throw new Error('Invalid profile');
+
+  const { displayName = '', avatarUri = null, avatarSource = null, avatarUpdatedAt = null } = profile;
+
+  if (typeof displayName !== 'string' || displayName.length > MAX_DISPLAY_NAME_LENGTH) {
+    throw new Error('Invalid profile name');
+  }
+  if (avatarUri === null) {
+    if (avatarSource !== null || avatarUpdatedAt !== null) throw new Error('Invalid avatar metadata');
+    return { displayName, avatarUri: null, avatarSource: null, avatarUpdatedAt: null };
+  }
+  if (!isSupportedAvatarUri(avatarUri)) throw new Error('Invalid avatar reference');
+  if (!AVATAR_SOURCES.includes(avatarSource)) throw new Error('Invalid avatar source');
+  if (typeof avatarUpdatedAt !== 'string' || Number.isNaN(Date.parse(avatarUpdatedAt))) {
+    throw new Error('Invalid avatar timestamp');
+  }
+  return { displayName, avatarUri, avatarSource, avatarUpdatedAt };
+}
 
 export function validateLearning(data, courses, plans) {
   if (!data || data.version !== 1 || !Array.isArray(data.enrolled) ||
@@ -19,7 +55,7 @@ export function validateLearning(data, courses, plans) {
       throw new Error('Invalid module completion');
     }
   }
-  return data;
+  return { ...data, profile: validateProfile(data.profile) };
 }
 
 export function createLearningRepository(storage, courses, plans) {
@@ -29,8 +65,9 @@ export function createLearningRepository(storage, courses, plans) {
       return raw === null ? emptyLearning() : validateLearning(JSON.parse(raw), courses, plans);
     },
     async save(data) {
-      validateLearning(data, courses, plans);
-      await storage.setItem(STORAGE_KEY, JSON.stringify(data));
+      const snapshot = validateLearning(data, courses, plans);
+      await storage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
+      return snapshot;
     },
   };
 }

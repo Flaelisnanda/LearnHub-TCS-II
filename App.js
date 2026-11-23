@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import React, { useContext, useState, useEffect, useRef } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -18,26 +18,34 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import {
   BadgeCheck,
   BookOpen,
+  Camera,
   Clock3,
   Code2,
   Compass,
   CreditCard,
+  Images,
   Palette,
   Search,
+  Share2,
   Sparkles,
   Star,
   Target,
+  Trash,
   TrendingUp,
+  UserRound,
   Users,
 } from 'lucide-react-native';
 import { courses, tracks, plans } from './src/mockData';
-import { useLearningStorage } from './src/useLearningStorage';
+import { LearningContext, LearningProvider, useFilters, useLearning, useProfile } from './src/state/LearningProvider';
+import { DEVICE_STATUS, FILTER_CATEGORIES } from './src/state/learningReducer';
+import { PHOTO_SOURCE } from './src/device/profilePhoto';
 
 const tabs = [
   { key: 'home', label: 'Início', icon: Compass },
   { key: 'details', label: 'Curso', icon: BookOpen },
   { key: 'progress', label: 'Progresso', icon: TrendingUp },
   { key: 'plans', label: 'Planos', icon: CreditCard },
+  { key: 'profile', label: 'Perfil', icon: UserRound },
 ];
 
 const trackIcons = {
@@ -115,34 +123,66 @@ function announce(text) {
 }
 
 const Stack = createNativeStackNavigator();
-const LearningContext = createContext(null);
 const linking = {
   prefixes: [],
-  config: { screens: { home: '', details: 'curso/:courseId', progress: 'progresso', plans: 'planos', help: 'ajuda' } },
+  config: { screens: { home: '', details: 'curso/:courseId', progress: 'progresso', plans: 'planos', profile: 'perfil', help: 'ajuda' } },
 };
 
+// The provider owns every shared state, so it sits above the navigator: the state
+// survives screen changes and is read by all screens through the context.
 function App() {
-  const storage = useLearningStorage();
-  const [query, setQuery] = useState('');
-  const [category, setCategory] = useState('Todos');
-  if (!storage.ready) return <SafeAreaProvider><SafeAreaView style={styles.safeArea}>
-    <Text accessibilityRole="header" style={styles.screenHeading}>LearnHub</Text>
-    <Text accessibilityLiveRegion="polite" style={styles.description}>{storage.error || 'Carregando dados salvos...'}</Text>
-    {storage.error && <Action style={styles.secondaryButton} onPress={storage.reload}><Text style={styles.secondaryButtonText}>Tentar carregar novamente</Text></Action>}
-  </SafeAreaView></SafeAreaProvider>;
   return <SafeAreaProvider>
-    <LearningContext.Provider value={{ ...storage, query, setQuery, category, setCategory }}>
-      <NavigationContainer linking={linking}>
-        <Stack.Navigator initialRouteName="home" screenOptions={{ headerShown: false, gestureEnabled: true, fullScreenGestureEnabled: false }}>
-          {['home', 'details', 'progress', 'plans', 'help'].map(name => <Stack.Screen key={name} name={name} component={LearningScreen} />)}
-        </Stack.Navigator>
-      </NavigationContainer>
-    </LearningContext.Provider>
+    <LearningProvider>
+      <AppShell />
+    </LearningProvider>
   </SafeAreaProvider>;
 }
 
+function AppShell() {
+  const { ready, error, reload } = useLearning();
+  if (!ready) return <SafeAreaView style={styles.safeArea}>
+    <Text accessibilityRole="header" style={styles.screenHeading}>LearnHub</Text>
+    <Text accessibilityLiveRegion="polite" style={styles.description}>{error || 'Carregando dados salvos...'}</Text>
+    {error && <Action style={styles.secondaryButton} onPress={reload}><Text style={styles.secondaryButtonText}>Tentar carregar novamente</Text></Action>}
+  </SafeAreaView>;
+  return <NavigationContainer linking={linking}>
+    <Stack.Navigator initialRouteName="home" screenOptions={{ headerShown: false, gestureEnabled: true, fullScreenGestureEnabled: false }}>
+      {['home', 'details', 'progress', 'plans', 'profile', 'help'].map(name => <Stack.Screen key={name} name={name} component={LearningScreen} />)}
+    </Stack.Navigator>
+  </NavigationContainer>;
+}
+
+// Avatar fed by the global profile state: it is rendered in the header of every
+// screen, so the photo taken on Perfil is visible across the whole application.
+function ProfileAvatar({ size = 42, label }) {
+  const { profile, initials } = useProfile();
+  const [broken, setBroken] = useState(false);
+  const dimension = { width: size, height: size, borderRadius: size / 2 };
+  const showPhoto = !!profile.avatarUri && !broken;
+
+  // A stored URI can stop resolving (cache cleared, file removed): the initials
+  // take over instead of leaving a blank area.
+  useEffect(() => { setBroken(false); }, [profile.avatarUri]);
+
+  if (showPhoto) {
+    return <Image
+      accessible
+      accessibilityLabel={label || 'Foto de perfil do aluno'}
+      accessibilityIgnoresInvertColors
+      onError={() => setBroken(true)}
+      source={{ uri: profile.avatarUri }}
+      style={[styles.avatarImage, dimension]} />;
+  }
+  return <View accessible accessibilityLabel={label || 'Perfil sem foto'} style={[styles.avatarFallback, dimension]}>
+    <Text style={[styles.avatarInitials, { fontSize: Math.round(size / 2.6) }]}>{initials}</Text>
+  </View>;
+}
+
 function LearningScreen({ route, navigation }) {
-  const { data: { enrolled, completed, planId }, update, busy, error, query, setQuery, category, setCategory } = useContext(LearningContext);
+  const {
+    enrolled, completed, planId, busy, error, notice,
+    enroll: enrollCourse, completeModule, removeCourse, selectPlan, clearNotice,
+  } = useLearning();
   const activeTab = route.name;
   const courseId = route.params?.courseId ?? courses[0].id;
   const selectedCourse = courses.find(course => String(course.id) === String(courseId)) || courses[0];
@@ -155,6 +195,7 @@ function LearningScreen({ route, navigation }) {
   const navigate = (tab, nextCourseId = courseId, confirmation) => {
     if (tab === activeTab && String(nextCourseId) === String(courseId)) return;
     setMessage('');
+    clearNotice();
     navigation.push(tab, { courseId: nextCourseId, confirmation });
   };
   const back = () => {
@@ -188,14 +229,14 @@ function LearningScreen({ route, navigation }) {
       navigate('progress');
       return;
     }
-    if (!await update(previous => ({ ...previous, enrolled: [...previous.enrolled, selectedCourse.id] }))) return;
+    if (!await enrollCourse(selectedCourse)) return;
     navigate('progress', courseId, `Matrícula de demonstração em ${selectedCourse.title} confirmada. Nenhuma cobrança realizada.`);
   };
   const finishModule = async index => {
     const done = completed[selectedCourse.id] || [];
     if (done.includes(index)) return;
     if (!enrolled.includes(selectedCourse.id)) return;
-    if (!await update(previous => ({ ...previous, completed: { ...previous.completed, [selectedCourse.id]: [...done, index] } }))) return;
+    if (!await completeModule(selectedCourse, index)) return;
     const percent = Math.round(((done.length + 1) / selectedCourse.modules.length) * 100);
     notify(`Módulo ${index + 1}, ${selectedCourse.modules[index]}, concluído. Progresso: ${percent} por cento.${percent === 100 ? ' Todos os módulos foram concluídos!' : ''}`);
   };
@@ -206,24 +247,26 @@ function LearningScreen({ route, navigation }) {
       <View style={styles.container}>
         <View style={styles.header}>
           <View><Text style={styles.eyebrow}>Plataforma de cursos</Text><Text style={styles.title}>LearnHub</Text></View>
-          {navigation.canGoBack() && <Action style={styles.chip} onPress={back} accessibilityLabel="Voltar para a tela anterior"><Text>← Voltar</Text></Action>}
+          <View style={styles.headerActions}>
+            {navigation.canGoBack() && <Action style={styles.chip} onPress={back} accessibilityLabel="Voltar para a tela anterior"><Text>← Voltar</Text></Action>}
+            <Action style={styles.avatarButton} onPress={() => navigate('profile')} accessibilityLabel="Abrir o perfil do aluno" accessibilityHint="Permite definir a foto de perfil usando a câmera ou a galeria">
+              <ProfileAvatar size={38} label="Foto de perfil do aluno" />
+            </Action>
+          </View>
         </View>
         <Text ref={heading} accessible accessibilityRole="header" accessibilityLabel={message ? `${title}. ${message}` : title} tabIndex={-1} style={styles.screenHeading}>{title}</Text>
-        <Text accessibilityLiveRegion={Platform.OS === 'web' ? 'polite' : 'none'} style={message ? styles.feedback : { height: 0 }}>{message}</Text>
+        <Text accessibilityLiveRegion={Platform.OS === 'web' ? 'polite' : 'none'} style={message || notice ? styles.feedback : { height: 0 }}>{message || notice}</Text>
         <Text accessibilityLiveRegion="polite" style={styles.description}>{error || (busy ? 'Salvando dados...' : 'Dados salvos neste dispositivo.')}</Text>
         <ScrollView ref={scroll} style={styles.content} contentContainerStyle={styles.contentContainer} keyboardShouldPersistTaps="handled">
           {activeTab !== 'help' && <Action style={[styles.secondaryButton, { marginBottom: 16 }]} onPress={() => navigate('help')} accessibilityLabel="Ajuda de acessibilidade" accessibilityHint="Abre instruções para usar o aplicativo com leitor de tela"><Text style={styles.secondaryButtonText}>Como usar o aplicativo</Text></Action>}
           {activeTab === 'help' && <HelpScreen onExplore={() => navigate('home')} />}
-          {activeTab === 'home' && <HomeScreen isFocused={isFocused} query={query} setQuery={setQuery} category={category} setCategory={setCategory} onOpenCourse={id => navigate('details', id)} />}
+          {activeTab === 'home' && <HomeScreen isFocused={isFocused} onOpenCourse={id => navigate('details', id)} />}
           {activeTab === 'details' && <DetailsScreen course={selectedCourse} onEnroll={enroll} enrolled={enrolled.includes(selectedCourse.id)} completed={completed[selectedCourse.id] || []} onComplete={finishModule} />}
           {activeTab === 'progress' && <ProgressScreen onRemove={async id => {
-            if (await update(previous => {
-              const nextCompleted = { ...previous.completed };
-              delete nextCompleted[id];
-              return { ...previous, enrolled: previous.enrolled.filter(value => value !== id), completed: nextCompleted };
-            })) notify('Matrícula e progresso removidos deste dispositivo.');
-          }} enrolled={enrolled} completed={completed} onOpenCourse={id => navigate('details', id)} onExplore={() => navigate('home')} />}
-          {activeTab === 'plans' && <PlansScreen selectedId={planId} onSelect={async plan => { if (!await update(previous => ({ ...previous, planId: plan.id }))) return; notify(`Plano ${plan.name} selecionado para demonstração. Nenhuma assinatura ou cobrança realizada.`); }} />}
+            if (await removeCourse(id)) notify('Matrícula e progresso removidos deste dispositivo.');
+          }} enrolled={enrolled} onOpenCourse={id => navigate('details', id)} onExplore={() => navigate('home')} onOpenProfile={() => navigate('profile')} />}
+          {activeTab === 'plans' && <PlansScreen selectedId={planId} onSelect={async plan => { if (!await selectPlan(plan.id)) return; notify(`Plano ${plan.name} selecionado para demonstração. Nenhuma assinatura ou cobrança realizada.`); }} />}
+          {activeTab === 'profile' && <ProfileScreen onAnnounce={notify} onExplore={() => navigate('home')} />}
         </ScrollView>
         <View style={styles.tabBar}>
           {tabs.map(tab => {
@@ -240,12 +283,10 @@ function LearningScreen({ route, navigation }) {
   );
 }
 
-function HomeScreen({ isFocused, onOpenCourse, query, setQuery, category, setCategory }) {
-  const normalize = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  const visibleCourses = courses.filter(course =>
-    (category === 'Todos' || course.category === category) &&
-    normalize(`${course.title} ${course.category} ${course.description}`).includes(normalize(query.trim()))
-  );
+// Search term and category live in the global state, so the track cards, the
+// filter chips and the course list all read and write the same source of truth.
+function HomeScreen({ isFocused, onOpenCourse }) {
+  const { query, setQuery, category, setCategory, resetFilters, visibleCourses } = useFilters();
   const lastFilters = useRef({ query, category });
   const [searchFeedback, setSearchFeedback] = useState('');
   const [externalStatus, setExternalStatus] = useState('loading');
@@ -364,7 +405,7 @@ function HomeScreen({ isFocused, onOpenCourse, query, setQuery, category, setCat
       </View>
 
       <View style={styles.chipRow}>
-        {['Todos', 'Mobile', 'Backend', 'UI/UX'].map((item) => (
+        {FILTER_CATEGORIES.map((item) => (
           <Action key={item} accessibilityLabel={`Filtrar cursos por ${item}`} accessibilityHint="Atualiza a lista de cursos exibidos" accessibilityState={{ selected: item === category }} onPress={() => setCategory(item)} style={[styles.chip, item === category && styles.chipActive]}>
             <Text style={[styles.chipText, item === category && styles.chipTextActive]}>{item}</Text>
           </Action>
@@ -391,7 +432,7 @@ function HomeScreen({ isFocused, onOpenCourse, query, setQuery, category, setCat
       <Text accessibilityRole="header" style={styles.sectionTitle}>Cursos disponíveis</Text>
       <Text style={styles.description}>{visibleCourses.length} curso(s) encontrado(s) — {category}</Text>
       <Text accessibilityLiveRegion={Platform.OS === 'web' ? 'polite' : 'none'} style={searchFeedback ? styles.description : { height: 0 }}>{searchFeedback}</Text>
-      {visibleCourses.length === 0 && <View style={styles.progressCard}><Text style={styles.description}>Nenhum curso encontrado. Tente outro termo ou limpe os filtros.</Text><Action style={styles.secondaryButton} onPress={() => { setQuery(''); setCategory('Todos'); }}><Text style={styles.secondaryButtonText}>Limpar filtros</Text></Action></View>}
+      {visibleCourses.length === 0 && <View style={styles.progressCard}><Text style={styles.description}>Nenhum curso encontrado. Tente outro termo ou limpe os filtros.</Text><Action style={styles.secondaryButton} onPress={resetFilters}><Text style={styles.secondaryButtonText}>Limpar filtros</Text></Action></View>}
       {visibleCourses.map((course) => (
         <Action
           key={course.id}
@@ -475,13 +516,32 @@ function DetailsScreen({ course, onEnroll, enrolled, completed, onComplete }) {
   );
 }
 
-function ProgressScreen({ enrolled, completed, onOpenCourse, onExplore, onRemove }) {
+function ProgressScreen({ enrolled, onOpenCourse, onExplore, onRemove, onOpenProfile }) {
+  const { profile, averageProgress: average, percentageOf: percentage, device, shareMyProgress } = useLearning();
   const learning = courses.filter(course => enrolled.includes(course.id));
-  const percentage = course => Math.round(((completed[course.id] || []).length / course.modules.length) * 100);
-  const average = learning.length ? Math.round(learning.reduce((total, course) => total + percentage(course), 0) / learning.length) : 0;
+  const shareState = device.share;
   return <View>
     <Text accessibilityRole="header" style={styles.sectionTitle}>Meu progresso</Text>
     <Text style={styles.description}>Matrículas e conclusões são salvas neste dispositivo, inclusive após fechar o aplicativo.</Text>
+
+    <View style={styles.identityCard}>
+      <Action style={styles.avatarPlain} onPress={onOpenProfile} accessibilityLabel="Abrir o perfil do aluno">
+        <ProfileAvatar size={52} />
+      </Action>
+      <View style={styles.identityText}>
+        <Text style={styles.progressTitle}>{profile.displayName?.trim() || 'Aluno LearnHub'}</Text>
+        <Text style={styles.description}>{profile.avatarUri ? 'Foto de perfil obtida do dispositivo.' : 'Defina um nome e uma foto na aba Perfil.'}</Text>
+      </View>
+    </View>
+
+    <Action style={styles.secondaryButton} onPress={shareMyProgress} accessibilityLabel="Compartilhar meu progresso" accessibilityHint="Abre o compartilhamento do dispositivo com o resumo dos cursos">
+      <View style={styles.inlineRow}>
+        <Share2 accessible={false} importantForAccessibility="no" size={16} color="#312e81" />
+        <Text style={styles.secondaryButtonText}>Compartilhar meu progresso</Text>
+      </View>
+    </Action>
+    <Text accessibilityLiveRegion="polite" style={shareState.message ? (shareState.status === DEVICE_STATUS.PROBLEM ? styles.errorText : styles.deviceStatusText) : { height: 0 }}>{shareState.message}</Text>
+
     <View style={styles.summaryRow}>
       <View style={styles.summaryCard}><Text style={styles.summaryValue}>{learning.length}</Text><Text style={styles.summaryLabel}>cursos matriculados</Text></View>
       <View style={styles.summaryCard}><Text style={styles.summaryValue}>{average}%</Text><Text style={styles.summaryLabel}>progresso médio</Text></View>
@@ -497,6 +557,88 @@ function ProgressScreen({ enrolled, completed, onOpenCourse, onExplore, onRemove
   </View>;
 }
 
+// Native device resource: camera and photo library through expo-image-picker.
+// Every outcome (granted, denied, canceled, unavailable, failed) is reported here.
+function ProfileScreen({ onAnnounce, onExplore }) {
+  const { profile, photoSupport, device, changeProfilePhoto, removeProfilePhoto, updateDisplayName } = useProfile();
+  const [draftName, setDraftName] = useState(profile.displayName);
+  const working = device.status === DEVICE_STATUS.WORKING;
+  const problem = device.status === DEVICE_STATUS.PROBLEM;
+
+  // Keeps the input in sync when the saved name changes elsewhere.
+  useEffect(() => { setDraftName(profile.displayName); }, [profile.displayName]);
+
+  const takePhoto = async source => {
+    const outcome = await changeProfilePhoto(source);
+    announce(outcome.message);
+    return outcome;
+  };
+
+  const saveName = async () => {
+    if (await updateDisplayName(draftName)) onAnnounce('Nome salvo neste dispositivo e aplicado em todas as telas.');
+  };
+
+  return <View>
+    <Text accessibilityRole="header" style={styles.sectionTitle}>Perfil do aluno</Text>
+    <Text style={styles.description}>O nome e a foto definidos aqui ficam disponíveis em todas as telas do aplicativo e são salvos neste dispositivo.</Text>
+
+    <View style={styles.profileCard}>
+      <ProfileAvatar size={96} label={profile.avatarUri ? 'Foto de perfil atual do aluno' : 'Perfil ainda sem foto'} />
+      <Text style={styles.profileName}>{profile.displayName?.trim() || 'Aluno LearnHub'}</Text>
+      <Text style={styles.description}>
+        {profile.avatarUri
+          ? `Foto obtida da ${profile.avatarSource === PHOTO_SOURCE.CAMERA ? 'câmera' : 'galeria'} do dispositivo.`
+          : 'Nenhuma foto definida. A foto é opcional e o aplicativo funciona sem ela.'}
+      </Text>
+    </View>
+
+    <Text accessibilityRole="header" style={styles.sectionTitle}>Foto de perfil</Text>
+    <Text style={styles.description}>O aplicativo solicita a permissão do sistema no momento do uso. Se a permissão for negada ou o recurso não existir, o perfil continua funcionando com as iniciais do nome.</Text>
+
+    {!photoSupport.camera && <Text style={styles.noticeText}>{photoSupport.message}</Text>}
+
+    <View style={styles.externalActionRow}>
+      {photoSupport.camera && <Action style={styles.secondaryButton} disabled={working} onPress={() => takePhoto(PHOTO_SOURCE.CAMERA)}
+        accessibilityLabel="Tirar foto com a câmera" accessibilityHint="Solicita a permissão de câmera e abre a câmera do dispositivo">
+        <View style={styles.inlineRow}>
+          <Camera accessible={false} importantForAccessibility="no" size={16} color="#312e81" />
+          <Text style={styles.secondaryButtonText}>Usar a câmera</Text>
+        </View>
+      </Action>}
+      {photoSupport.available && <Action style={styles.secondaryButton} disabled={working} onPress={() => takePhoto(PHOTO_SOURCE.LIBRARY)}
+        accessibilityLabel="Escolher foto da galeria" accessibilityHint="Solicita a permissão de acesso às fotos e abre a galeria do dispositivo">
+        <View style={styles.inlineRow}>
+          <Images accessible={false} importantForAccessibility="no" size={16} color="#312e81" />
+          <Text style={styles.secondaryButtonText}>Escolher da galeria</Text>
+        </View>
+      </Action>}
+      {!!profile.avatarUri && <Action style={styles.secondaryButton} disabled={working} onPress={async () => {
+        if (await removeProfilePhoto()) onAnnounce('Foto de perfil removida deste dispositivo.');
+      }} accessibilityLabel="Remover a foto de perfil">
+        <View style={styles.inlineRow}>
+          <Trash accessible={false} importantForAccessibility="no" size={16} color="#312e81" />
+          <Text style={styles.secondaryButtonText}>Remover foto</Text>
+        </View>
+      </Action>}
+    </View>
+
+    <Text accessibilityLiveRegion="polite" style={device.message ? (problem ? styles.errorText : styles.deviceStatusText) : { height: 0 }}>{device.message}</Text>
+
+    <Text accessibilityRole="header" style={styles.sectionTitle}>Nome de exibição</Text>
+    <View style={styles.searchBar}>
+      <UserRound accessible={false} importantForAccessibility="no" size={16} color="#6b7280" />
+      <TextInput accessibilityLabel="Nome de exibição" accessibilityHint="Usado no perfil, no progresso e no compartilhamento" placeholder="Como quer ser chamado" placeholderTextColor="#4b5563" value={draftName} onChangeText={setDraftName} maxLength={60} style={styles.searchInput} />
+    </View>
+    <Action style={styles.primaryButton} onPress={saveName} accessibilityLabel="Salvar nome de exibição">
+      <Text style={styles.primaryButtonText}>Salvar nome</Text>
+    </Action>
+
+    <Action style={[styles.secondaryButton, { marginTop: 16 }]} onPress={onExplore} accessibilityLabel="Explorar cursos">
+      <Text style={styles.secondaryButtonText}>Explorar cursos</Text>
+    </Action>
+  </View>;
+}
+
 function HelpScreen({ onExplore }) {
   return <View>
     <Text accessibilityRole="header" style={styles.sectionTitle}>Navegar com VoiceOver</Text>
@@ -505,8 +647,10 @@ function HelpScreen({ onExplore }) {
     <Text style={styles.description}>Na tela Início, use Buscar cursos ou escolha uma categoria. Os resultados aparecem após as trilhas populares. Selecione um curso para abrir os detalhes.</Text>
     <Text accessibilityRole="header" style={styles.sectionTitle}>Matricular-se e acompanhar</Text>
     <Text style={styles.description}>Nos detalhes, encontre Matricular-se após a lista de módulos. A matrícula é uma demonstração, sem cobrança. Na tela Progresso, selecione Abrir módulos e depois Concluir no módulo desejado. Os dados são salvos neste dispositivo. Remover matrícula e progresso exclui a matrícula e as conclusões daquele curso.</Text>
+    <Text accessibilityRole="header" style={styles.sectionTitle}>Foto de perfil e compartilhamento</Text>
+    <Text style={styles.description}>Na aba Perfil, escolha Usar a câmera ou Escolher da galeria. O sistema pedirá a permissão de acesso na primeira vez. A foto é opcional: se a permissão for negada ou o dispositivo não tiver o recurso, o perfil mostra as iniciais do nome e o aplicativo continua funcionando. O botão Remover foto apaga a imagem deste dispositivo. Na tela Progresso, Compartilhar meu progresso abre o compartilhamento do dispositivo com um resumo dos seus cursos.</Text>
     <Text accessibilityRole="header" style={styles.sectionTitle}>Voltar e trocar de tela</Text>
-    <Text style={styles.description}>Use Voltar no topo para retornar à tela anterior. As abas Início, Curso, Progresso e Planos ficam ao final da tela. Esta ajuda pode ser aberta novamente em Como usar o aplicativo.</Text>
+    <Text style={styles.description}>Use Voltar no topo para retornar à tela anterior. As abas Início, Curso, Progresso, Planos e Perfil ficam ao final da tela. Esta ajuda pode ser aberta novamente em Como usar o aplicativo.</Text>
     <Action style={styles.primaryButton} onPress={onExplore}><Text style={styles.primaryButtonText}>Explorar cursos</Text></Action>
   </View>;
 }
@@ -593,17 +737,31 @@ const styles = StyleSheet.create({
     color: '#111827',
   },
   avatarButton: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    padding: 4,
+    borderRadius: 24,
+    backgroundColor: '#fff',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+  },
+  avatarPlain: {
+    minHeight: 52,
+    minWidth: 52,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  avatarImage: {
+    backgroundColor: '#e5e7eb',
+  },
+  avatarFallback: {
     backgroundColor: '#5b4ef5',
     justifyContent: 'center',
     alignItems: 'center',
   },
-  avatarText: {
+  avatarInitials: {
     color: '#fff',
     fontWeight: '700',
-    fontSize: 18,
   },
   content: {
     flex: 1,
@@ -1074,6 +1232,57 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     fontSize: 14,
     fontWeight: '600',
+  },
+  deviceStatusText: {
+    color: '#1e3a8a',
+    backgroundColor: '#eff6ff',
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 12,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  noticeText: {
+    color: '#78350f',
+    backgroundColor: '#fffbeb',
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 12,
+    fontSize: 14,
+  },
+  inlineRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  identityCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    backgroundColor: '#fff',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#edf2f7',
+    padding: 16,
+    marginBottom: 14,
+  },
+  identityText: {
+    flex: 1,
+  },
+  profileCard: {
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: '#edf2f7',
+    padding: 20,
+    marginBottom: 18,
+    gap: 10,
+  },
+  profileName: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#111827',
   },
 });
 

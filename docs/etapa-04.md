@@ -22,7 +22,7 @@ Chave: `@learnhub/learning-v1`. Exemplo de valor JSON:
 `enrolled` contém os IDs numéricos dos cursos matriculados. `completed` associa o ID do curso aos índices dos módulos concluídos, iniciando em zero. `planId` é o ID de um plano ou `null`. A porcentagem é calculada a partir dos módulos, sem armazenar valores redundantes. `version` identifica o formato; versões incompatíveis são recusadas, sem apagar o registro.
 
 - `src/learningRepository.js`: leitura com `getItem`, validação e gravação JSON com `setItem`.
-- `src/useLearningStorage.js`: recuperação inicial, estado compartilhado e controle das gravações.
+- `src/state/LearningProvider.js` e `src/state/persistence.js`: recuperação inicial, estado compartilhado e controle das gravações (na etapa 4 esse papel era do arquivo `src/useLearningStorage.js`, substituído na etapa 7 pelo provedor de estado global).
 - `App.js`: ações nas telas e apresentação dos dados recuperados.
 - `tests/persistence.test.mjs`: testes do repositório com armazenamento em arquivo temporário.
 
