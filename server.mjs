@@ -30,6 +30,69 @@ export function verifyPassword(password, stored) {
   return crypto.timingSafeEqual(a, b);
 }
 
+// ---------------------------------------------------------------------------
+// Stateless + revocable JWT HS256 (Header.Payload.Signature — Aula 18)
+// ---------------------------------------------------------------------------
+export function signJwtHs256(payload, secret) {
+  const headerB64 = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+  const payloadB64 = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const signingInput = `${headerB64}.${payloadB64}`;
+  const signatureB64 = crypto.createHmac('sha256', secret).update(signingInput).digest('base64url');
+  return `${signingInput}.${signatureB64}`;
+}
+
+export function verifyJwtHs256(token, secret, nowMs = Date.now()) {
+  if (typeof token !== 'string') return null;
+  const parts = token.split('.');
+  if (parts.length !== 3 || parts.some(part => !part)) return null;
+  const [headerB64, payloadB64, signatureB64] = parts;
+
+  const expectedSig = crypto
+    .createHmac('sha256', secret)
+    .update(`${headerB64}.${payloadB64}`)
+    .digest('base64url');
+
+  const sigBuf = Buffer.from(signatureB64);
+  const expBuf = Buffer.from(expectedSig);
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    return null;
+  }
+
+  try {
+    const header = JSON.parse(Buffer.from(headerB64, 'base64url').toString('utf8'));
+    if (header.alg !== 'HS256') return null;
+    const payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+    if (!payload || typeof payload !== 'object') return null;
+    if (typeof payload.exp === 'number' && nowMs >= payload.exp * 1000) {
+      return null;
+    }
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+function resolveJwtSecret(dataDir, explicitSecret) {
+  if (explicitSecret && String(explicitSecret).trim().length >= 16) {
+    return String(explicitSecret).trim();
+  }
+  const secretPath = path.join(dataDir, 'jwt.secret');
+  try {
+    if (fs.existsSync(secretPath)) {
+      const existing = fs.readFileSync(secretPath, 'utf8').trim();
+      if (existing.length >= 16) return existing;
+    }
+    if (!fs.existsSync(dataDir)) {
+      fs.mkdirSync(dataDir, { recursive: true });
+    }
+    const generated = crypto.randomBytes(32).toString('base64url');
+    fs.writeFileSync(secretPath, generated, 'utf8');
+    return generated;
+  } catch {
+    return crypto.randomBytes(32).toString('base64url');
+  }
+}
+
 function sanitizeUser(user) {
   return { id: user.id, name: user.name, email: user.email, createdAt: user.createdAt };
 }
@@ -46,8 +109,10 @@ export function createServerApp({
   dataDir = DEFAULT_DATA_DIR,
   sessionTtlMs = Number(process.env.SESSION_TTL_MS) || DEFAULT_TTL_MS,
   corsOrigin = process.env.CORS_ORIGIN || '',
+  jwtSecret = process.env.JWT_SECRET || '',
 } = {}) {
   const dbPath = path.join(dataDir, 'db.json');
+  const activeJwtSecret = resolveJwtSecret(dataDir, jwtSecret);
 
   function loadDb() {
     try {
@@ -83,9 +148,25 @@ export function createServerApp({
 
   function resolveSessionUserId(token) {
     if (!token) return null;
+
+    if (token.includes('.')) {
+      const payload = verifyJwtHs256(token, activeJwtSecret);
+      if (!payload || !payload.sub) return null;
+      const sessionKey = payload.jti || token;
+      const entry = db.sessions[sessionKey];
+      if (!entry) return null;
+      const expiresAt = Date.parse(entry.expiresAt);
+      if (Number.isNaN(expiresAt) || Date.now() >= expiresAt) {
+        delete db.sessions[sessionKey];
+        saveDb();
+        return null;
+      }
+      return payload.sub;
+    }
+
     const entry = db.sessions[token];
     if (!entry) return null;
-    // Backward compatibility with legacy string sessions + new { userId, expiresAt }
+    // Backward compatibility with legacy string/opaque sessions
     if (typeof entry === 'string') return entry;
     const expiresAt = Date.parse(entry.expiresAt);
     if (Number.isNaN(expiresAt) || Date.now() >= expiresAt) {
@@ -116,9 +197,20 @@ export function createServerApp({
   }
 
   function issueSession(userId) {
-    const token = crypto.randomBytes(24).toString('base64url');
-    const expiresAt = new Date(Date.now() + sessionTtlMs).toISOString();
-    db.sessions[token] = { userId, expiresAt };
+    const nowMs = Date.now();
+    const expMs = nowMs + sessionTtlMs;
+    const expiresAt = new Date(expMs).toISOString();
+    const jti = crypto.randomUUID();
+    const token = signJwtHs256(
+      {
+        sub: userId,
+        jti,
+        iat: Math.floor(nowMs / 1000),
+        exp: Math.floor(expMs / 1000),
+      },
+      activeJwtSecret,
+    );
+    db.sessions[jti] = { userId, expiresAt };
     return { token, expiresAt };
   }
 
@@ -234,9 +326,13 @@ export function createServerApp({
   app.post('/api/auth/logout', (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const token = extractBearerToken(req);
-    if (token && db.sessions[token]) {
-      delete db.sessions[token];
-      saveDb();
+    if (token) {
+      const payload = token.includes('.') ? verifyJwtHs256(token, activeJwtSecret) : null;
+      const sessionKey = payload?.jti || token;
+      if (db.sessions[sessionKey]) {
+        delete db.sessions[sessionKey];
+        saveDb();
+      }
     }
     res.json({ ok: true });
   });

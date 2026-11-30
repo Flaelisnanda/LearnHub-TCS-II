@@ -14,7 +14,7 @@ import { NavigationContainer, useIsFocused } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { BookOpen, Compass, CreditCard, TrendingUp, UserRound } from 'lucide-react-native';
 import { HelpScreen } from './src/features/accessibility/HelpScreen.js';
-import { announce } from './src/features/accessibility/accessibility.js';
+import { announce, triggerHaptic } from './src/features/accessibility/accessibility.js';
 import { AuthProvider, useAuth } from './src/features/auth/AuthProvider.js';
 import { LoginScreen } from './src/features/auth/LoginScreen.js';
 import { DetailsScreen } from './src/features/catalog/DetailsScreen.js';
@@ -27,6 +27,8 @@ import { ProfileScreen } from './src/features/profile/ProfileScreen.js';
 import { Action } from './src/shared/components/Action.js';
 import { AppFooter } from './src/shared/components/AppFooter.js';
 import { AppHeader } from './src/shared/components/AppHeader.js';
+import { SkeletonBootScreen } from './src/shared/components/SkeletonCard.js';
+import { StatusBanner } from './src/shared/components/StatusBanner.js';
 import { COLORS, styles } from './src/shared/theme/styles.js';
 
 const tabs = [
@@ -67,14 +69,7 @@ function AppRoot() {
   if (!ready) {
     return (
       <SafeAreaView style={styles.safeArea}>
-        <View style={[styles.pageInner, { paddingTop: 40 }]}>
-          <Text accessibilityRole="header" style={styles.title}>
-            LearnHub
-          </Text>
-          <Text accessibilityLiveRegion="polite" style={styles.description}>
-            Verificando sessão...
-          </Text>
-        </View>
+        <SkeletonBootScreen title="LearnHub" message="Verificando sessão segura..." />
       </SafeAreaView>
     );
   }
@@ -93,19 +88,19 @@ function AppShell() {
   if (!ready) {
     return (
       <SafeAreaView style={styles.safeArea}>
-        <View style={[styles.pageInner, { paddingTop: 40 }]}>
-          <Text accessibilityRole="header" style={styles.title}>
-            LearnHub
-          </Text>
-          <Text accessibilityLiveRegion="polite" style={styles.description}>
-            {error || 'Carregando trilhas e progresso...'}
-          </Text>
+        <SkeletonBootScreen
+          title="LearnHub"
+          message={error ? 'Não foi possível concluir o carregamento inicial.' : 'Carregando trilhas e progresso...'}
+        >
           {error && (
-            <Action style={styles.secondaryButton} onPress={reload}>
-              <Text style={styles.secondaryButtonText}>Tentar carregar novamente</Text>
-            </Action>
+            <>
+              <StatusBanner variant="error" message={error} />
+              <Action style={styles.secondaryButton} onPress={reload}>
+                <Text style={styles.secondaryButtonText}>Tentar carregar novamente</Text>
+              </Action>
+            </>
           )}
-        </View>
+        </SkeletonBootScreen>
       </SafeAreaView>
     );
   }
@@ -160,11 +155,16 @@ function LearningScreen({ route, navigation }) {
               ? 'Perfil do estudante'
               : 'Catálogo de cursos';
 
-  const navigate = (tab, nextCourseId = courseId, confirmation) => {
+  const navigate = (tab, nextCourseId = courseId, confirmation, { push = false } = {}) => {
     if (tab === activeTab && String(nextCourseId) === String(courseId)) return;
     setMessage('');
     clearNotice();
-    navigation.push(tab, { courseId: nextCourseId, confirmation });
+    const params = { courseId: nextCourseId, confirmation };
+    if (push) {
+      navigation.push(tab, params);
+    } else {
+      navigation.navigate(tab, params);
+    }
   };
 
   const back = () => {
@@ -193,9 +193,10 @@ function LearningScreen({ route, navigation }) {
     };
   }, [isFocused, navigation, title]);
 
-  const notify = text => {
+  const notify = (text, hapticType = 'success') => {
     setMessage(text);
     announce(text);
+    triggerHaptic(hapticType);
   };
 
   const enroll = async () => {
@@ -203,7 +204,11 @@ function LearningScreen({ route, navigation }) {
       navigate('progress');
       return;
     }
-    if (!(await enrollCourse(selectedCourse))) return;
+    if (!(await enrollCourse(selectedCourse))) {
+      triggerHaptic('error');
+      return;
+    }
+    triggerHaptic('success');
     navigate(
       'progress',
       courseId,
@@ -236,17 +241,14 @@ function LearningScreen({ route, navigation }) {
         />
 
         {!!error && (
-          <Text accessibilityLiveRegion="polite" style={styles.syncNotice}>
-            {error}
-          </Text>
+          <View style={styles.feedbackWrap}>
+            <StatusBanner variant="error" message={error} style={{ marginBottom: 0 }} />
+          </View>
         )}
         {!error && busy && (
-          <Text
-            accessibilityLiveRegion="polite"
-            style={[styles.syncNotice, { backgroundColor: COLORS.primaryTint, color: COLORS.primaryDark }]}
-          >
-            Salvando alterações...
-          </Text>
+          <View style={styles.feedbackWrap}>
+            <StatusBanner variant="info" message="Salvando alterações..." style={{ marginBottom: 0 }} />
+          </View>
         )}
 
         <Text
@@ -262,9 +264,12 @@ function LearningScreen({ route, navigation }) {
 
         {Boolean(message || notice) && (
           <View style={styles.feedbackWrap}>
-            <Text accessibilityLiveRegion={Platform.OS === 'web' ? 'polite' : 'none'} style={styles.feedback}>
-              {message || notice}
-            </Text>
+            <StatusBanner
+              variant="success"
+              message={message || notice}
+              liveRegion={Platform.OS === 'web' ? 'polite' : 'none'}
+              style={{ marginBottom: 0 }}
+            />
           </View>
         )}
 
@@ -276,7 +281,9 @@ function LearningScreen({ route, navigation }) {
         >
           <View>
             {activeTab === 'help' && <HelpScreen onExplore={() => navigate('home')} />}
-            {activeTab === 'home' && <HomeScreen isFocused={isFocused} onOpenCourse={id => navigate('details', id)} />}
+            {activeTab === 'home' && (
+              <HomeScreen isFocused={isFocused} onOpenCourse={id => navigate('details', id, undefined, { push: true })} />
+            )}
             {activeTab === 'details' && (
               <DetailsScreen
                 course={selectedCourse}
@@ -292,7 +299,7 @@ function LearningScreen({ route, navigation }) {
                   if (await removeCourse(id)) notify('Matrícula e progresso removidos deste dispositivo.');
                 }}
                 enrolled={enrolled}
-                onOpenCourse={id => navigate('details', id)}
+                onOpenCourse={id => navigate('details', id, undefined, { push: true })}
                 onExplore={() => navigate('home')}
                 onOpenProfile={() => navigate('profile')}
               />

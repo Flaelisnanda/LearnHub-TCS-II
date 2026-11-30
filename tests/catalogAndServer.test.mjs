@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { courses, getModuleLessons, plans, tracks } from '../src/features/catalog/catalogData.js';
-import { createServerApp, hashPassword, verifyPassword } from '../server.mjs';
+import { createServerApp, hashPassword, signJwtHs256, verifyJwtHs256, verifyPassword } from '../server.mjs';
 
 test('catalogData exposes tracks, courses, plans and generates Video + PDF materials per module', () => {
   assert.equal(tracks.length >= 3, true);
@@ -26,6 +26,24 @@ test('hashPassword and verifyPassword use salted scrypt and reject wrong or malf
   assert.equal(verifyPassword('SenhaForte123', hash1), true);
   assert.equal(verifyPassword('Errada123', hash1), false);
   assert.equal(verifyPassword('SenhaForte123', 'malformed'), false);
+});
+
+test('signJwtHs256 and verifyJwtHs256 enforce HMAC-SHA256 integrity and exp validation', () => {
+  const secret = 'segredo-de-teste-com-mais-de-16-chars';
+  const token = signJwtHs256({ sub: 'u1', jti: 'j1', exp: 2000 }, secret);
+  assert.equal(token.split('.').length, 3, 'JWT must follow Header.Payload.Signature format');
+
+  const verified = verifyJwtHs256(token, secret, 1_500_000);
+  assert.equal(verified.sub, 'u1');
+
+  // Expired token rejected
+  assert.equal(verifyJwtHs256(token, secret, 2_500_000), null);
+
+  // Tampered payload rejected
+  const [h, , s] = token.split('.');
+  const fakePayload = Buffer.from(JSON.stringify({ sub: 'admin', exp: 9999999999 })).toString('base64url');
+  assert.equal(verifyJwtHs256(`${h}.${fakePayload}.${s}`, secret, 1_500_000), null);
+  assert.equal(verifyJwtHs256(token, 'outro-segredo-diferente-1234', 1_500_000), null);
 });
 
 test('server API enforces security headers, auth lifecycle, scoped persistence and rate limiting', async () => {
@@ -55,6 +73,7 @@ test('server API enforces security headers, auth lifecycle, scoped persistence a
     const regBody = await regRes.json();
     assert.equal('passwordHash' in regBody.user, false);
     assert.equal(typeof regBody.token, 'string');
+    assert.equal(regBody.token.split('.').length, 3, 'register returns a signed 3-part JWT');
 
     // Duplicate registration returns 409
     const dupRes = await fetch(`${baseUrl}/auth/register`, {

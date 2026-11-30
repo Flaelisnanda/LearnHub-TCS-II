@@ -11,8 +11,9 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Check, GraduationCap, Lock, Mail, UserRound } from 'lucide-react-native';
 import { Action } from '../../shared/components/Action.js';
+import { StatusBanner } from '../../shared/components/StatusBanner.js';
 import { COLORS, styles } from '../../shared/theme/styles.js';
-import { announce } from '../accessibility/accessibility.js';
+import { announce, triggerHaptic } from '../accessibility/accessibility.js';
 import { useAuth } from './AuthProvider.js';
 
 export function LoginScreen() {
@@ -38,7 +39,10 @@ export function LoginScreen() {
     if (ok) {
       // Clear password from memory immediately after authentication
       setPassword('');
+      triggerHaptic('success');
       announce(mode === 'login' ? 'Login realizado com sucesso.' : 'Cadastro realizado com sucesso.');
+    } else {
+      triggerHaptic('error');
     }
   };
 
@@ -184,11 +188,7 @@ export function LoginScreen() {
                 />
               </View>
 
-              {!!error && (
-                <Text accessibilityLiveRegion="polite" style={styles.errorText}>
-                  {error}
-                </Text>
-              )}
+              {!!error && <StatusBanner variant="error" message={error} />}
 
               <Action
                 style={styles.primaryButton}

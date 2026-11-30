@@ -3,6 +3,7 @@ import React from 'react';
 export const StyleSheet = { create: s => s };
 export const Platform = { OS: 'web' };
 export const Share = { share: async () => ({ action: 'sharedAction' }) };
+export const Vibration = { vibrate: () => {} };
 export const AccessibilityInfo = {
   announceForAccessibility: () => {},
   announceForAccessibilityWithOptions: () => {},
@@ -16,6 +17,18 @@ export const View = ({ children, accessibilityLabel, accessibilityRole, ...rest 
     { 'aria-label': accessibilityLabel, role: accessibilityRole, 'data-testid': rest.testID },
     children,
   );
+
+export const Animated = {
+  Value: class AnimatedValue {
+    constructor(v) {
+      this._value = v;
+    }
+  },
+  timing: () => ({ start: () => {}, stop: () => {} }),
+  sequence: () => ({ start: () => {}, stop: () => {} }),
+  loop: () => ({ start: () => {}, stop: () => {} }),
+  View,
+};
 
 export const Text = ({ children, accessibilityRole }) =>
   React.createElement(accessibilityRole === 'header' ? 'h2' : 'span', null, children);

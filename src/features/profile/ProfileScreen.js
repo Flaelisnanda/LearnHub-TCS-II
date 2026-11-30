@@ -2,8 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Camera, Images, LogOut, ShieldCheck, Trash, UserRound } from 'lucide-react-native';
 import { Action } from '../../shared/components/Action.js';
+import { StatusBanner } from '../../shared/components/StatusBanner.js';
 import { COLORS, styles } from '../../shared/theme/styles.js';
-import { announce } from '../accessibility/accessibility.js';
+import { announce, triggerHaptic } from '../accessibility/accessibility.js';
 import { useAuth } from '../auth/AuthProvider.js';
 import { useProfile } from '../learning/LearningProvider.js';
 import { DEVICE_STATUS } from '../learning/learningReducer.js';
@@ -26,6 +27,7 @@ export function ProfileScreen({ onAnnounce, onExplore }) {
 
   const takePhoto = async source => {
     const outcome = await changeProfilePhoto(source);
+    triggerHaptic(outcome.ok ? 'success' : 'error');
     announce(outcome.message);
     return outcome;
   };
@@ -78,7 +80,7 @@ export function ProfileScreen({ onAnnounce, onExplore }) {
         A permissão do sistema é solicitada somente quando você aciona o recurso. Caso seja recusada, o aplicativo segue funcionando normalmente.
       </Text>
 
-      {!photoSupport.camera && <Text style={styles.noticeText}>{photoSupport.message}</Text>}
+      {!photoSupport.camera && <StatusBanner variant="warning" message={photoSupport.message} />}
 
       <View style={[styles.externalActionRow, { marginTop: 0, marginBottom: 14 }]}>
         {photoSupport.camera && (
@@ -125,12 +127,7 @@ export function ProfileScreen({ onAnnounce, onExplore }) {
       </View>
 
       {!!device.message && (
-        <Text
-          accessibilityLiveRegion="polite"
-          style={problem ? styles.errorText : styles.deviceStatusText}
-        >
-          {device.message}
-        </Text>
+        <StatusBanner variant={problem ? 'error' : 'info'} message={device.message} />
       )}
 
       <Text accessibilityRole="header" style={styles.sectionTitle}>

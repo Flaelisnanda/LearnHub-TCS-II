@@ -4,10 +4,52 @@
 
 export const SESSION_STORAGE_KEY = 'learnhub.session.v2';
 export const DEFAULT_SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
-const TOKEN_PATTERN = /^[A-Za-z0-9_-]{24,256}$/;
+const OPAQUE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{24,256}$/;
+const JWT_TOKEN_PATTERN = /^[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]{8,}$/;
+const BASE64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+function decodeBase64UrlUtf8(input) {
+  const normalized = String(input || '')
+    .replace(/-/g, '+')
+    .replace(/_/g, '/');
+  const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
+
+  if (typeof globalThis.Buffer === 'function') {
+    return globalThis.Buffer.from(padded, 'base64').toString('utf8');
+  }
+
+  let bits = 0;
+  let bitCount = 0;
+  const bytes = [];
+  for (let i = 0; i < padded.length; i += 1) {
+    const ch = padded[i];
+    if (ch === '=') break;
+    const idx = BASE64_CHARS.indexOf(ch);
+    if (idx === -1) throw new Error('Invalid base64url character');
+    bits = (bits << 6) | idx;
+    bitCount += 6;
+    if (bitCount >= 8) {
+      bitCount -= 8;
+      bytes.push((bits >> bitCount) & 0xff);
+    }
+  }
+  return new TextDecoder().decode(new Uint8Array(bytes));
+}
+
+export function decodeJwtPayload(token) {
+  if (typeof token !== 'string' || !JWT_TOKEN_PATTERN.test(token)) return null;
+  try {
+    const [, payloadB64] = token.split('.');
+    const parsed = JSON.parse(decodeBase64UrlUtf8(payloadB64));
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
 
 export function isValidTokenFormat(token) {
-  return typeof token === 'string' && TOKEN_PATTERN.test(token);
+  if (typeof token !== 'string' || token.length < 24 || token.length > 1024) return false;
+  return JWT_TOKEN_PATTERN.test(token) || OPAQUE_TOKEN_PATTERN.test(token);
 }
 
 export function maskToken(token) {
@@ -35,7 +77,14 @@ export function buildSessionRecord({ token = null, user, mode = 'backend', expir
     throw new Error('Formato de token de autenticação inválido.');
   }
 
-  const parsedExpiry = expiresAt ? Date.parse(expiresAt) : now + DEFAULT_SESSION_TTL_MS;
+  const jwtClaims = token ? decodeJwtPayload(token) : null;
+  const jwtExpiryMs =
+    jwtClaims && typeof jwtClaims.exp === 'number' ? jwtClaims.exp * 1000 : NaN;
+  const parsedExpiry = expiresAt
+    ? Date.parse(expiresAt)
+    : !Number.isNaN(jwtExpiryMs)
+      ? jwtExpiryMs
+      : now + DEFAULT_SESSION_TTL_MS;
   const safeExpiry = Number.isNaN(parsedExpiry) ? now + DEFAULT_SESSION_TTL_MS : parsedExpiry;
 
   return {

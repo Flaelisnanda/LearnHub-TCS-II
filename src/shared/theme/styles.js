@@ -1332,4 +1332,82 @@ export const styles = StyleSheet.create({
     fontWeight: '700',
     marginBottom: 6,
   },
+
+  // Skeleton Screens (Aula 10 & Aula 17 — Redução da percepção de espera)
+  skeletonBootGrid: {
+    gap: 14,
+    marginTop: 8,
+    marginBottom: 16,
+  },
+  skeletonCard: {
+    flex: 1,
+    backgroundColor: COLORS.surface,
+    borderRadius: 14,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    gap: 10,
+  },
+  skeletonPill: {
+    width: 96,
+    height: 16,
+    borderRadius: 999,
+    backgroundColor: '#E2E8F0',
+  },
+  skeletonTitleLine: {
+    height: 16,
+    borderRadius: 6,
+    backgroundColor: '#CBD5E1',
+  },
+  skeletonBodyLine: {
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: '#E2E8F0',
+  },
+
+  // Accessible Alert Banners with Icons (Aula 10 — Suporte a daltonismo)
+  alertBannerBase: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderRadius: 12,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    marginBottom: 12,
+  },
+  alertBannerTextBase: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '600',
+    lineHeight: 20,
+  },
+  alertErrorBox: {
+    backgroundColor: COLORS.errorBg,
+    borderColor: '#FECACA',
+  },
+  alertErrorText: {
+    color: COLORS.errorText,
+  },
+  alertSuccessBox: {
+    backgroundColor: COLORS.successBg,
+    borderColor: '#86EFAC',
+  },
+  alertSuccessText: {
+    color: COLORS.successText,
+  },
+  alertWarningBox: {
+    backgroundColor: '#FFFBEB',
+    borderColor: '#FDE68A',
+  },
+  alertWarningText: {
+    color: '#78350F',
+  },
+  alertInfoBox: {
+    backgroundColor: COLORS.primaryTint,
+    borderColor: COLORS.primarySoft,
+  },
+  alertInfoText: {
+    color: COLORS.primaryDark,
+  },
 });

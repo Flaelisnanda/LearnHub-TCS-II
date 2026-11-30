@@ -54,6 +54,8 @@ const { Action } = await import('../src/shared/components/Action.js');
 const { ProfileAvatar } = await import('../src/features/profile/ProfileAvatar.js');
 const { PlansScreen } = await import('../src/features/plans/PlansScreen.js');
 const { HelpScreen } = await import('../src/features/accessibility/HelpScreen.js');
+const { SkeletonBootScreen, SkeletonCard } = await import('../src/shared/components/SkeletonCard.js');
+const { StatusBanner } = await import('../src/shared/components/StatusBanner.js');
 
 const mockLearningValue = (overrides = {}) => ({
   busy: false,
@@ -141,4 +143,25 @@ test('PlansScreen and HelpScreen render accessible headings and selected plan st
   );
   assert.match(helpHtml, /Guia de Acessibilidade e Uso/);
   assert.match(helpHtml, /HTTPS/);
+});
+
+test('SkeletonCard, SkeletonBootScreen and StatusBanner render accessible states and color-blind safe icons', () => {
+  const skeletonHtml = renderToStaticMarkup(
+    React.createElement(SkeletonBootScreen, { title: 'LearnHub', message: 'Carregando trilhas...' }),
+  );
+  assert.match(skeletonHtml, /LearnHub/);
+  assert.match(skeletonHtml, /Carregando trilhas\.\.\./);
+
+  const singleSkeleton = renderToStaticMarkup(React.createElement(SkeletonCard, { lines: 4 }));
+  assert.match(singleSkeleton, /<div/);
+
+  const errorBanner = renderToStaticMarkup(
+    React.createElement(StatusBanner, { variant: 'error', message: 'Falha de conexão' }),
+  );
+  assert.match(errorBanner, /role="alert"/);
+  assert.match(errorBanner, /aria-hidden="true"/);
+  assert.match(errorBanner, /Falha de conexão/);
+
+  const emptyBanner = renderToStaticMarkup(React.createElement(StatusBanner, { variant: 'info', message: '' }));
+  assert.equal(emptyBanner, '');
 });

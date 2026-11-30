@@ -5,6 +5,7 @@ import { assertSecureUrl, isLoopbackHost, redactSensitiveText, secureFetchJson }
 import {
   buildSessionRecord,
   createSessionStore,
+  decodeJwtPayload,
   isSessionExpired,
   isValidTokenFormat,
   maskToken,
@@ -121,6 +122,16 @@ test('tokenManager validates tokens, masks previews, strips sensitive fields and
   const session = buildSessionRecord({ token: VALID_TOKEN, user: clean, now });
   assert.equal(isSessionExpired(session, now + 1000), false);
   assert.equal(isSessionExpired(session, now + 48 * 60 * 60 * 1000), true);
+
+  // 3-part JWT format and automatic exp claim extraction
+  const headerB64 = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+  const expSec = Math.floor((now + 3600_000) / 1000);
+  const payloadB64 = Buffer.from(JSON.stringify({ sub: 'u1', exp: expSec })).toString('base64url');
+  const jwtSample = `${headerB64}.${payloadB64}.assinaturaSimuladaValida12345`;
+  assert.equal(isValidTokenFormat(jwtSample), true);
+  assert.equal(decodeJwtPayload(jwtSample).sub, 'u1');
+  const jwtSession = buildSessionRecord({ token: jwtSample, user: clean, now });
+  assert.equal(Date.parse(jwtSession.expiresAt), expSec * 1000);
 });
 
 test('createSessionStore prefers SecureStore when available and revokes expired or malformed sessions', async () => {

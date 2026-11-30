@@ -42,8 +42,9 @@ Toda a comunicação HTTP passa pelo módulo [src/security/secureHttp.js](../src
 
 Implementada em [src/security/tokenManager.js](../src/security/tokenManager.js), [src/features/auth/authService.js](../src/features/auth/authService.js) e [src/features/learning/apiStorage.js](../src/features/learning/apiStorage.js):
 
+- **Formato JWT assinado (`Header.Payload.Signature` — HS256):** o backend ([server.mjs](../server.mjs)) emite tokens JWT assinados com HMAC-SHA256 (`signJwtHs256` / `verifyJwtHs256`), contendo `sub`, `jti`, `iat` e `exp`, mantendo também registro de revogação para invalidação imediata no logout.
 - **Armazenamento criptografado nativo:** em dispositivos Android e iOS, a sessão é persistida no cofre seguro do sistema operacional (Keystore / Keychain) por meio da biblioteca **`expo-secure-store`**. Em navegadores Web (onde o módulo nativo não está disponível), `createSessionStore` aplica degradação controlada para `AsyncStorage`.
-- **Validação de formato e expiração (TTL):** cada sessão recebe `expiresAt` (padrão de 24 horas). Ao abrir o aplicativo, `sessionStore.load()` verifica o formato do token (`isValidTokenFormat`) e a validade temporal (`isSessionExpired`); sessões expiradas ou adulteradas são apagadas automaticamente.
+- **Validação de formato e expiração (TTL):** cada sessão recebe `expiresAt` (padrão de 24 horas) ou extrai `exp` do payload JWT via `decodeJwtPayload`. Ao abrir o aplicativo, `sessionStore.load()` verifica o formato do token (`isValidTokenFormat`) e a validade temporal (`isSessionExpired`); sessões expiradas ou adulteradas são apagadas automaticamente.
 - **Envio e revogação automática:** o token trafega exclusivamente no cabeçalho `Authorization: Bearer <token>`. Caso o backend responda `401 Unauthorized` (sessão expirada ou revogada), o callback registrado via `setOnUnauthorized` limpa imediatamente o token em memória e no armazenamento seguro, redirecionando o usuário para novo login.
 
 ---
@@ -68,7 +69,7 @@ src/
 │   ├── plans/                        # Tela de planos (PlansScreen)
 │   └── profile/                      # Câmera/galeria (profilePhoto), ProfileAvatar e ProfileScreen
 └── shared/
-    ├── components/                   # Action, AppHeader e AppFooter
+    ├── components/                   # Action, AppHeader, AppFooter, SkeletonCard e StatusBanner
     └── theme/                        # Paleta e estilos da identidade visual própria LearnHub
 ```
 
@@ -96,11 +97,11 @@ Foram implementados **testes unitários, de integração HTTP/servidor e testes 
 | --- | --- | --- |
 | [tests/security.test.mjs](../tests/security.test.mjs) | Unitário | `src/config/env.js`, `src/security/secureHttp.js`, `src/security/tokenManager.js`, `src/features/learning/apiStorage.js` |
 | [tests/authAndExternal.test.mjs](../tests/authAndExternal.test.mjs) | Unitário / Rede | `src/features/auth/authClient.js`, `src/features/community/communityApi.js` |
-| [tests/catalogAndServer.test.mjs](../tests/catalogAndServer.test.mjs) | Unitário / Integração API | `server.mjs` (`scrypt`, cabeçalhos de segurança, sessão, rate limit `429`), `src/features/catalog/catalogData.js` |
+| [tests/catalogAndServer.test.mjs](../tests/catalogAndServer.test.mjs) | Unitário / Integração API | `server.mjs` (`scrypt`, JWT HS256, cabeçalhos de segurança, sessão, rate limit `429`), `src/features/catalog/catalogData.js` |
 | [tests/persistence.test.mjs](../tests/persistence.test.mjs) | Unitário | `src/features/learning/learningRepository.js` |
 | [tests/globalState.test.mjs](../tests/globalState.test.mjs) | Unitário | `src/features/learning/learningReducer.js` |
 | [tests/deviceResource.test.mjs](../tests/deviceResource.test.mjs) | Unitário | `src/features/profile/profilePhotoCore.js`, `src/features/learning/shareProgressCore.js` |
-| [tests/uiComponents.test.mjs](../tests/uiComponents.test.mjs) | Componentes / Widgets | `src/shared/components/Action.js`, `src/features/profile/ProfileAvatar.js`, `src/features/plans/PlansScreen.js`, `src/features/accessibility/HelpScreen.js` |
+| [tests/uiComponents.test.mjs](../tests/uiComponents.test.mjs) | Componentes React Native | `src/shared/components/Action.js`, `src/shared/components/SkeletonCard.js`, `src/shared/components/StatusBanner.js`, `src/features/profile/ProfileAvatar.js`, `src/features/plans/PlansScreen.js`, `src/features/accessibility/HelpScreen.js` |
 
 ### Exemplos de cenários testados
 - Bloqueio automático de URL `http://` em serviços externos e rejeição de credenciais embutidas na URL;
@@ -116,8 +117,8 @@ Foram implementados **testes unitários, de integração HTTP/servidor e testes 
 Resultado obtido com `npm run lint` e `npm run test:coverage`:
 
 - **ESLint (`npm run lint`):** `0` erros e `0` avisos.
-- **Testes automatizados (`npm run test:coverage`):** **54 testes executados, 54 aprovados, 0 falhas**.
-- **Cobertura global (`all files`):** **92.36% de linhas**, **78.42% de branches** e **83.54% de funções** (superando a meta mínima de **70%** exigida na etapa).
+- **Testes automatizados (`npm run test:coverage`):** **56 testes executados, 56 aprovados, 0 falhas**.
+- **Cobertura global (`all files`):** **91.71% de linhas**, **76.42% de branches** e **82.22% de funções** (superando a meta mínima de **70%** exigida na etapa).
 
 Resumo por módulo principal:
 - `src/config/env.js`: **100.00%** linhas | **100.00%** funções

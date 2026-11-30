@@ -2,8 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Image, Platform, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { ArrowRight, Clock3, Code2, Compass, MessageSquareQuote, Palette, Search, Target } from 'lucide-react-native';
 import { Action } from '../../shared/components/Action.js';
+import { SkeletonCard } from '../../shared/components/SkeletonCard.js';
+import { StatusBanner } from '../../shared/components/StatusBanner.js';
 import { COLORS, styles } from '../../shared/theme/styles.js';
-import { announce } from '../accessibility/accessibility.js';
+import { announce, triggerHaptic } from '../accessibility/accessibility.js';
 import { createExternalFeedback, fetchExternalPosts, updateExternalFeedback } from '../community/communityApi.js';
 import { useFilters, useLearning } from '../learning/LearningProvider.js';
 import { FILTER_CATEGORIES } from '../learning/learningReducer.js';
@@ -82,9 +84,11 @@ export function HomeScreen({ isFocused, onOpenCourse }) {
       const created = await createExternalFeedback();
       setExternalPosts(current => [created, ...current]);
       setExternalStatus('success');
+      triggerHaptic('success');
       announce('Feedback enviado com sucesso para a API externa.');
     } catch (error) {
       setExternalStatus('error');
+      triggerHaptic('error');
       setExternalError(error.message || 'Erro ao enviar feedback.');
     }
   };
@@ -397,15 +401,20 @@ export function HomeScreen({ isFocused, onOpenCourse }) {
         </Text>
 
         {externalStatus === 'loading' && (
-          <Text accessibilityLiveRegion="polite" style={styles.description}>
-            Consultando publicações da comunidade...
-          </Text>
+          <View>
+            <Text accessibilityLiveRegion="polite" style={styles.srOnlyHeading}>
+              Consultando publicações da comunidade...
+            </Text>
+            <View style={[styles.trackGrid, { marginBottom: 4 }]}>
+              {[1, 2, 3].map(placeholder => (
+                <View key={placeholder} style={[styles.courseGridCell, { width: trackWidth, marginBottom: 10 }]}>
+                  <SkeletonCard lines={3} />
+                </View>
+              ))}
+            </View>
+          </View>
         )}
-        {externalStatus === 'error' && (
-          <Text accessibilityLiveRegion="polite" style={styles.errorText}>
-            {externalError}
-          </Text>
-        )}
+        {externalStatus === 'error' && <StatusBanner variant="error" message={externalError} />}
         {externalStatus === 'empty' && (
           <Text accessibilityLiveRegion="polite" style={styles.description}>
             Nenhuma publicação disponível no serviço externo no momento.
