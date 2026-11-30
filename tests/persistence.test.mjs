@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-
-const loadModule = async path => import(`data:text/javascript;base64,${Buffer.from(await readFile(new URL(path, import.meta.url))).toString('base64')}`);
-const { createLearningRepository, emptyLearning } = await loadModule('../src/learningRepository.js');
-const { courses, plans } = await loadModule('../src/mockData.js');
+import {
+  createLearningRepository,
+  emptyLearning,
+  validateProfile,
+} from '../src/features/learning/learningRepository.js';
+import { courses, plans } from '../src/features/catalog/catalogData.js';
 
 test('creates, restores, updates and removes learning data across repository restarts', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'learnhub-test-'));
@@ -53,4 +55,10 @@ test('storage failures propagate and invalid snapshots cannot be written', async
   await assert.rejects(repository.save(emptyLearning()), /write failed/);
   await assert.rejects(repository.save({ ...emptyLearning(), enrolled: [1, 1] }), /Invalid enrollment/);
   await assert.rejects(repository.save({ ...emptyLearning(), enrolled: [1], completed: { 1: [99] } }), /Invalid module/);
+  assert.throws(() => validateProfile([]), /Invalid profile/);
+  assert.throws(() => validateProfile({ displayName: 'x'.repeat(80) }), /Invalid profile name/);
+  assert.throws(() => validateProfile({ avatarUri: null, avatarSource: 'camera' }), /Invalid avatar metadata/);
+  assert.throws(() => validateProfile({ avatarUri: 'http://insecure.example/a.png', avatarSource: 'camera', avatarUpdatedAt: new Date().toISOString() }), /Invalid avatar reference/);
+  assert.throws(() => validateProfile({ avatarUri: 'data:image/jpeg;base64,QUJD', avatarSource: 'unknown', avatarUpdatedAt: new Date().toISOString() }), /Invalid avatar source/);
+  assert.throws(() => validateProfile({ avatarUri: 'data:image/jpeg;base64,QUJD', avatarSource: 'camera', avatarUpdatedAt: 'not-a-date' }), /Invalid avatar timestamp/);
 });

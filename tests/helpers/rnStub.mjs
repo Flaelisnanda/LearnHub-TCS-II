@@ -1,0 +1,37 @@
+import React from 'react';
+
+export const StyleSheet = { create: s => s };
+export const Platform = { OS: 'web' };
+export const Share = { share: async () => ({ action: 'sharedAction' }) };
+export const AccessibilityInfo = {
+  announceForAccessibility: () => {},
+  announceForAccessibilityWithOptions: () => {},
+  setAccessibilityFocus: () => {},
+};
+export const useWindowDimensions = () => ({ width: 1024, height: 768 });
+
+export const View = ({ children, accessibilityLabel, accessibilityRole, ...rest }) =>
+  React.createElement(
+    'div',
+    { 'aria-label': accessibilityLabel, role: accessibilityRole, 'data-testid': rest.testID },
+    children,
+  );
+
+export const Text = ({ children, accessibilityRole }) =>
+  React.createElement(accessibilityRole === 'header' ? 'h2' : 'span', null, children);
+
+export const Image = ({ accessibilityLabel, source }) =>
+  React.createElement('img', { alt: accessibilityLabel || '', src: source?.uri || '' });
+
+export const TouchableOpacity = ({ children, disabled, accessibilityLabel, accessibilityState, onPress }) =>
+  React.createElement(
+    'button',
+    {
+      disabled: Boolean(disabled),
+      'aria-label': accessibilityLabel,
+      'aria-selected': accessibilityState?.selected,
+      'aria-disabled': accessibilityState?.disabled,
+      'data-has-press': typeof onPress === 'function',
+    },
+    children,
+  );

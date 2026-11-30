@@ -3,25 +3,25 @@
 // be exercised in Node without a device or a renderer.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-
-const loadModule = async path =>
-  import(`data:text/javascript;base64,${Buffer.from(await readFile(new URL(path, import.meta.url))).toString('base64')}`);
-
-const { courses, plans } = await loadModule('../src/mockData.js');
-
-// The reducer imports from '../learningRepository', which the data: URL cannot
-// resolve, so the repository is inlined into the module source for the test.
-const repositorySource = await readFile(new URL('../src/learningRepository.js', import.meta.url), 'utf8');
-const reducerSource = (await readFile(new URL('../src/state/learningReducer.js', import.meta.url), 'utf8'))
-  .replace(/^import \{[^}]*\} from '\.\.\/learningRepository';$/m, repositorySource);
-const state = await import(`data:text/javascript;base64,${Buffer.from(reducerSource).toString('base64')}`);
-
-const {
-  clearAvatar, completeModule, createInitialState, DEFAULT_CATEGORY, DEVICE_STATUS, enrollCourse,
-  learningReducer, removeCourse, selectAverageProgress, selectCoursePercentage, selectInitials,
-  selectPlan, selectVisibleCourses, setAvatar, setDisplayName, validateLearning,
-} = state;
+import { courses, plans } from '../src/features/catalog/catalogData.js';
+import { validateLearning } from '../src/features/learning/learningRepository.js';
+import {
+  clearAvatar,
+  completeModule,
+  createInitialState,
+  DEFAULT_CATEGORY,
+  DEVICE_STATUS,
+  enrollCourse,
+  learningReducer,
+  removeCourse,
+  selectAverageProgress,
+  selectCoursePercentage,
+  selectInitials,
+  selectPlan,
+  selectVisibleCourses,
+  setAvatar,
+  setDisplayName,
+} from '../src/features/learning/learningReducer.js';
 
 const photo = { uri: 'data:image/jpeg;base64,QUJD', source: 'camera', updatedAt: '2026-11-23T10:00:00.000Z' };
 const valid = snapshot => validateLearning(snapshot, courses, plans);
@@ -157,6 +157,12 @@ test('an unknown action leaves the global state untouched', () => {
 });
 
 test('a read failure keeps the state in error without discarding the stored data', () => {
+  const readyState = learningReducer(createInitialState(), { type: 'load/success', persisted: createInitialState().persisted });
+  assert.equal(learningReducer(readyState, { type: 'load/start' }).status, 'ready');
+  const noticed = learningReducer(readyState, { type: 'notice/set', notice: 'aviso' });
+  assert.equal(noticed.notice, 'aviso');
+  assert.equal(learningReducer(noticed, { type: 'notice/clear' }).notice, '');
+
   const current = learningReducer(createInitialState(), { type: 'load/failure', message: 'leitura falhou' });
   assert.equal(current.status, 'error');
   assert.equal(current.error, 'leitura falhou');

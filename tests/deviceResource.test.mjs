@@ -4,34 +4,22 @@
 // cancellation, oversized image, crash) is reproducible without a device.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-
-// React Native and expo-image-picker cannot be imported by plain Node, so their
-// import lines are replaced by stubs: the tests always inject the dependencies.
-const loadWithStubs = async (path, stubs) => {
-  let source = await readFile(new URL(path, import.meta.url), 'utf8');
-  for (const [pattern, replacement] of stubs) {
-    assert.match(source, pattern, `stub not applied in ${path}`);
-    source = source.replace(pattern, replacement);
-  }
-  return import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
-};
-
-const photoModule = await loadWithStubs('../src/device/profilePhoto.js', [
-  [/^import \{ Platform \} from 'react-native';$/m, "const Platform = { OS: 'ios' };"],
-  [/^import \* as ImagePicker from 'expo-image-picker';$/m, 'const ImagePicker = null;'],
-  [/^import \{ MAX_AVATAR_URI_LENGTH \} from '\.\.\/learningRepository';$/m, 'const MAX_AVATAR_URI_LENGTH = 1_500_000;'],
-]);
-const { capturePhoto, describeAvailability, isCameraAvailable, isPickerAvailable, MAX_PHOTO_BYTES, OUTCOME, PHOTO_SOURCE, requestPhotoPermission } = photoModule;
-
-const shareModule = await loadWithStubs('../src/device/shareProgress.js', [
-  [/^import \{ Platform, Share \} from 'react-native';$/m, "const Platform = { OS: 'ios' };\nconst Share = null;"],
-]);
-const { buildProgressSummary, shareProgress, SHARE_OUTCOME } = shareModule;
-
-const { courses } = await import(
-  `data:text/javascript;base64,${Buffer.from(await readFile(new URL('../src/mockData.js', import.meta.url))).toString('base64')}`
-);
+import {
+  capturePhotoCore as capturePhoto,
+  describeAvailability,
+  isCameraAvailable,
+  isPickerAvailable,
+  MAX_PHOTO_BYTES,
+  OUTCOME,
+  PHOTO_SOURCE,
+  requestPhotoPermission,
+} from '../src/features/profile/profilePhotoCore.js';
+import {
+  buildProgressSummary,
+  SHARE_OUTCOME,
+  shareProgressCore as shareProgress,
+} from '../src/features/learning/shareProgressCore.js';
+import { courses } from '../src/features/catalog/catalogData.js';
 
 const granted = { granted: true, status: 'granted', canAskAgain: true };
 const asset = (extra = {}) => ({ uri: 'file:///tmp/photo.jpg', width: 800, height: 800, mimeType: 'image/jpeg', fileSize: 42_000, base64: 'QUJD', ...extra });

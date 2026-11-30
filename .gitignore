@@ -18,7 +18,9 @@ Thumbs.db
 # Environment
 .env
 .env.*
+!.env.example
 
 # Misc
 coverage/
 *.log
+data/

@@ -1,208 +1,359 @@
 import express from 'express';
 import cors from 'cors';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { courses, plans } from './src/features/catalog/catalogData.js';
+import { emptyLearning, validateLearning } from './src/features/learning/learningRepository.js';
 
-const app = express();
-const PORT = process.env.PORT || 3001;
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const DEFAULT_DATA_DIR = path.join(__dirname, 'data');
+const DEFAULT_TTL_MS = 24 * 60 * 60 * 1000; // 24h
 
-const courses = [
-  {
-    id: 1,
-    title: 'React Native do Zero',
-    category: 'Mobile',
-    modules: ['Fundamentos do Expo', 'Navegação', 'Cards e Listas', 'Persistência local'],
-  },
-  {
-    id: 2,
-    title: 'API REST com Node.js',
-    category: 'Backend',
-    modules: ['Express e rotas', 'Autenticação JWT', 'SQLite e Prisma', 'Deploy local'],
-  },
-  {
-    id: 3,
-    title: 'Design de Interfaces para Web',
-    category: 'UI/UX',
-    modules: ['Layout funcional', 'Tipografia', 'Cores e contrastes', 'Prototipação'],
-  },
-];
-
-const plans = [
-  { id: 1, name: 'Mensal', price: 'R$ 29,90' },
-  { id: 2, name: 'Anual', price: 'R$ 239,90' },
-  { id: 3, name: 'Premium', price: 'R$ 99,90' },
-];
-
-const AVATAR_SOURCES = ['camera', 'library'];
-const MAX_AVATAR_URI_LENGTH = 1_500_000;
-const MAX_DISPLAY_NAME_LENGTH = 60;
-
-const emptyProfile = () => ({ displayName: '', avatarUri: null, avatarSource: null, avatarUpdatedAt: null });
-const emptyLearning = () => ({ version: 1, enrolled: [], completed: {}, planId: null, profile: emptyProfile() });
-
-// Mirrors src/learningRepository.js: the learner profile (name and the photo
-// captured from the device) is part of the persisted snapshot since etapa 7.
-function validateProfile(profile) {
-  if (profile === undefined || profile === null) {
-    return emptyProfile();
-  }
-
-  if (typeof profile !== 'object' || Array.isArray(profile)) {
-    throw new Error('Invalid profile');
-  }
-
-  const { displayName = '', avatarUri = null, avatarSource = null, avatarUpdatedAt = null } = profile;
-
-  if (typeof displayName !== 'string' || displayName.length > MAX_DISPLAY_NAME_LENGTH) {
-    throw new Error('Invalid profile name');
-  }
-
-  if (avatarUri === null) {
-    if (avatarSource !== null || avatarUpdatedAt !== null) {
-      throw new Error('Invalid avatar metadata');
-    }
-    return { displayName, avatarUri: null, avatarSource: null, avatarUpdatedAt: null };
-  }
-
-  if (typeof avatarUri !== 'string' || !avatarUri || avatarUri.length > MAX_AVATAR_URI_LENGTH) {
-    throw new Error('Invalid avatar reference');
-  }
-
-  if (!AVATAR_SOURCES.includes(avatarSource)) {
-    throw new Error('Invalid avatar source');
-  }
-
-  if (typeof avatarUpdatedAt !== 'string' || Number.isNaN(Date.parse(avatarUpdatedAt))) {
-    throw new Error('Invalid avatar timestamp');
-  }
-
-  return { displayName, avatarUri, avatarSource, avatarUpdatedAt };
+// ---------------------------------------------------------------------------
+// Password hashing (scrypt + random 16-byte salt + timing-safe comparison)
+// ---------------------------------------------------------------------------
+export function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
+  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${hash}`;
 }
 
-let learning = emptyLearning();
-
-function validateLearning(data) {
-  if (!data || data.version !== 1 || !Array.isArray(data.enrolled)
-    || !data.completed || typeof data.completed !== 'object' || Array.isArray(data.completed)
-    || !(data.planId === null || plans.some(plan => plan.id === data.planId))) {
-    throw new Error('Invalid learning data');
-  }
-
-  const unique = values => new Set(values).size === values.length;
-  if (!unique(data.enrolled) || data.enrolled.some(id => !courses.some(course => course.id === id))) {
-    throw new Error('Invalid enrollment');
-  }
-
-  for (const [id, modules] of Object.entries(data.completed)) {
-    const course = courses.find(item => String(item.id) === id);
-    if (!course || !data.enrolled.includes(course.id) || !Array.isArray(modules) || !unique(modules)
-      || modules.some(index => !Number.isInteger(index) || index < 0 || index >= course.modules.length)) {
-      throw new Error('Invalid module completion');
-    }
-  }
-
-  return { ...data, profile: validateProfile(data.profile) };
+export function verifyPassword(password, stored) {
+  const [salt, originalHash] = String(stored || '').split(':');
+  if (!salt || !originalHash) return false;
+  const candidate = crypto.scryptSync(password, salt, 64).toString('hex');
+  const a = Buffer.from(candidate, 'hex');
+  const b = Buffer.from(originalHash, 'hex');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
 }
 
-app.use(cors());
-// Avatars travel inline as data URIs, so the default 100kb body limit is raised.
-app.use(express.json({ limit: '4mb' }));
+function sanitizeUser(user) {
+  return { id: user.id, name: user.name, email: user.email, createdAt: user.createdAt };
+}
 
-app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, service: 'learnhub-api', status: 'online' });
-});
+function createEmptyDb() {
+  return {
+    users: [],
+    sessions: {},
+    learningByUser: { default: emptyLearning() },
+  };
+}
 
-app.get('/api/learning', (_req, res) => {
-  res.json(learning);
-});
+export function createServerApp({
+  dataDir = DEFAULT_DATA_DIR,
+  sessionTtlMs = Number(process.env.SESSION_TTL_MS) || DEFAULT_TTL_MS,
+  corsOrigin = process.env.CORS_ORIGIN || '',
+} = {}) {
+  const dbPath = path.join(dataDir, 'db.json');
 
-app.put('/api/learning', (req, res) => {
-  try {
-    const raw = typeof req.body?.value === 'string' ? JSON.parse(req.body.value) : req.body?.value ?? req.body;
-    learning = validateLearning(raw);
-    res.json(learning);
-  } catch (error) {
-    res.status(400).json({ error: error.message || 'Invalid payload' });
+  function loadDb() {
+    try {
+      if (!fs.existsSync(dbPath)) return createEmptyDb();
+      const parsed = JSON.parse(fs.readFileSync(dbPath, 'utf8'));
+      return {
+        users: Array.isArray(parsed.users) ? parsed.users : [],
+        sessions: parsed.sessions && typeof parsed.sessions === 'object' ? parsed.sessions : {},
+        learningByUser:
+          parsed.learningByUser && typeof parsed.learningByUser === 'object'
+            ? parsed.learningByUser
+            : { default: emptyLearning() },
+      };
+    } catch {
+      return createEmptyDb();
+    }
   }
-});
 
-app.post('/api/learning/enroll', (req, res) => {
-  try {
-    const courseId = Number(req.body?.courseId);
-    const course = courses.find(item => item.id === courseId);
+  let db = loadDb();
+  const loginAttempts = new Map(); // key -> { count, resetAt }
 
-    if (!course) {
-      throw new Error('Course not found');
+  function saveDb() {
+    if (!fs.existsSync(dataDir)) {
+      fs.mkdirSync(dataDir, { recursive: true });
     }
-
-    if (learning.enrolled.includes(courseId)) {
-      return res.json(learning);
-    }
-
-    learning = validateLearning({ ...learning, enrolled: [...learning.enrolled, courseId] });
-    return res.json(learning);
-  } catch (error) {
-    return res.status(400).json({ error: error.message || 'Invalid enrollment' });
+    fs.writeFileSync(dbPath, JSON.stringify(db, null, 2), 'utf8');
   }
-});
 
-app.post('/api/learning/complete', (req, res) => {
-  try {
-    const courseId = Number(req.body?.courseId);
-    const moduleIndex = Number(req.body?.moduleIndex);
-    const course = courses.find(item => item.id === courseId);
-
-    if (!course) {
-      throw new Error('Course not found');
-    }
-
-    if (!learning.enrolled.includes(courseId)) {
-      throw new Error('Course is not enrolled');
-    }
-
-    const done = learning.completed[courseId] || [];
-    if (done.includes(moduleIndex)) {
-      return res.json(learning);
-    }
-
-    const nextCompleted = { ...learning.completed, [courseId]: [...done, moduleIndex] };
-    learning = validateLearning({ ...learning, completed: nextCompleted });
-    return res.json(learning);
-  } catch (error) {
-    return res.status(400).json({ error: error.message || 'Invalid completion' });
+  function extractBearerToken(req) {
+    const authHeader = req.headers.authorization || '';
+    return authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
   }
-});
 
-app.post('/api/learning/plan', (req, res) => {
-  try {
-    const planId = Number(req.body?.planId);
-    if (!plans.some(plan => plan.id === planId)) {
-      throw new Error('Plan not found');
+  function resolveSessionUserId(token) {
+    if (!token) return null;
+    const entry = db.sessions[token];
+    if (!entry) return null;
+    // Backward compatibility with legacy string sessions + new { userId, expiresAt }
+    if (typeof entry === 'string') return entry;
+    const expiresAt = Date.parse(entry.expiresAt);
+    if (Number.isNaN(expiresAt) || Date.now() >= expiresAt) {
+      delete db.sessions[token];
+      saveDb();
+      return null;
     }
-
-    learning = validateLearning({ ...learning, planId });
-    res.json(learning);
-  } catch (error) {
-    res.status(400).json({ error: error.message || 'Invalid plan selection' });
+    return entry.userId;
   }
-});
 
-app.delete('/api/learning/:courseId', (req, res) => {
-  try {
-    const courseId = Number(req.params.courseId);
-    const nextCompleted = { ...learning.completed };
-    delete nextCompleted[courseId];
-
-    learning = validateLearning({
-      ...learning,
-      enrolled: learning.enrolled.filter(value => value !== courseId),
-      completed: nextCompleted,
-    });
-
-    res.json(learning);
-  } catch (error) {
-    res.status(400).json({ error: error.message || 'Failed to remove course' });
+  function getUserKey(req) {
+    const token = extractBearerToken(req);
+    return resolveSessionUserId(token) || 'default';
   }
-});
 
-app.listen(PORT, () => {
-  console.log(`LearnHub API running on http://localhost:${PORT}`);
-});
+  function getUserLearning(userKey) {
+    if (!db.learningByUser[userKey]) {
+      db.learningByUser[userKey] = emptyLearning();
+    }
+    return db.learningByUser[userKey];
+  }
+
+  function setUserLearning(userKey, next) {
+    const validated = validateLearning(next, courses, plans);
+    db.learningByUser[userKey] = validated;
+    saveDb();
+    return validated;
+  }
+
+  function issueSession(userId) {
+    const token = crypto.randomBytes(24).toString('base64url');
+    const expiresAt = new Date(Date.now() + sessionTtlMs).toISOString();
+    db.sessions[token] = { userId, expiresAt };
+    return { token, expiresAt };
+  }
+
+  function isRateLimited(key) {
+    const now = Date.now();
+    const record = loginAttempts.get(key);
+    if (!record || now > record.resetAt) {
+      loginAttempts.set(key, { count: 1, resetAt: now + 5 * 60 * 1000 });
+      return false;
+    }
+    record.count += 1;
+    return record.count > 8;
+  }
+
+  const app = express();
+  const allowedOrigins = corsOrigin
+    .split(',')
+    .map(item => item.trim())
+    .filter(Boolean);
+
+  app.disable('x-powered-by');
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    next();
+  });
+  app.use(
+    cors(
+      allowedOrigins.length
+        ? { origin: allowedOrigins, credentials: false }
+        : undefined,
+    ),
+  );
+  app.use(express.json({ limit: '4mb' }));
+
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true, service: 'learnhub-api', status: 'online' });
+  });
+
+  app.get('/api/catalog', (_req, res) => {
+    res.json({ courses, plans });
+  });
+
+  app.post('/api/auth/register', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const name = String(req.body?.name ?? '').trim();
+      const email = String(req.body?.email ?? '').trim().toLowerCase();
+      const password = String(req.body?.password ?? '');
+
+      if (name.length < 2) {
+        return res.status(400).json({ error: 'Informe um nome com pelo menos 2 caracteres.' });
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return res.status(400).json({ error: 'Informe um e-mail válido.' });
+      }
+      if (password.length < 6) {
+        return res.status(400).json({ error: 'A senha deve ter pelo menos 6 caracteres.' });
+      }
+      if (db.users.some(u => u.email === email)) {
+        return res.status(409).json({ error: 'Já existe uma conta cadastrada com este e-mail.' });
+      }
+
+      const user = {
+        id: crypto.randomUUID(),
+        name: name.slice(0, 60),
+        email,
+        passwordHash: hashPassword(password),
+        createdAt: new Date().toISOString(),
+      };
+      const { token, expiresAt } = issueSession(user.id);
+
+      db.users.push(user);
+      db.learningByUser[user.id] = {
+        ...emptyLearning(),
+        profile: { displayName: user.name, avatarUri: null, avatarSource: null, avatarUpdatedAt: null },
+      };
+      saveDb();
+
+      return res.status(201).json({ token, expiresAt, user: sanitizeUser(user) });
+    } catch {
+      return res.status(400).json({ error: 'Não foi possível concluir o cadastro.' });
+    }
+  });
+
+  app.post('/api/auth/login', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const email = String(req.body?.email ?? '').trim().toLowerCase();
+      const password = String(req.body?.password ?? '');
+      const rateKey = `${req.ip || 'local'}:${email}`;
+
+      if (isRateLimited(rateKey)) {
+        return res.status(429).json({ error: 'Muitas tentativas de login. Aguarde alguns minutos.' });
+      }
+
+      const user = db.users.find(u => u.email === email);
+      if (!user || !verifyPassword(password, user.passwordHash)) {
+        return res.status(401).json({ error: 'E-mail ou senha inválidos.' });
+      }
+
+      loginAttempts.delete(rateKey);
+      const { token, expiresAt } = issueSession(user.id);
+      saveDb();
+
+      return res.json({ token, expiresAt, user: sanitizeUser(user) });
+    } catch {
+      return res.status(400).json({ error: 'Não foi possível entrar.' });
+    }
+  });
+
+  app.post('/api/auth/logout', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const token = extractBearerToken(req);
+    if (token && db.sessions[token]) {
+      delete db.sessions[token];
+      saveDb();
+    }
+    res.json({ ok: true });
+  });
+
+  app.get('/api/auth/me', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const token = extractBearerToken(req);
+    const userId = resolveSessionUserId(token);
+    const user = userId ? db.users.find(u => u.id === userId) : null;
+    if (!user) {
+      return res.status(401).json({ error: 'Sessão inválida ou expirada.' });
+    }
+    return res.json({ user: sanitizeUser(user) });
+  });
+
+  app.get('/api/learning', (req, res) => {
+    const token = extractBearerToken(req);
+    if (token && !resolveSessionUserId(token)) {
+      return res.status(401).json({ error: 'Sessão expirada.' });
+    }
+    return res.json(getUserLearning(getUserKey(req)));
+  });
+
+  app.put('/api/learning', (req, res) => {
+    try {
+      const token = extractBearerToken(req);
+      if (token && !resolveSessionUserId(token)) {
+        return res.status(401).json({ error: 'Sessão expirada.' });
+      }
+      const raw =
+        typeof req.body?.value === 'string' ? JSON.parse(req.body.value) : req.body?.value ?? req.body;
+      const saved = setUserLearning(getUserKey(req), raw);
+      return res.json(saved);
+    } catch (error) {
+      return res.status(400).json({ error: error.message || 'Invalid payload' });
+    }
+  });
+
+  app.post('/api/learning/enroll', (req, res) => {
+    try {
+      const userKey = getUserKey(req);
+      const current = getUserLearning(userKey);
+      const courseId = Number(req.body?.courseId);
+      const course = courses.find(item => item.id === courseId);
+
+      if (!course) throw new Error('Course not found');
+      if (current.enrolled.includes(courseId)) return res.json(current);
+
+      const saved = setUserLearning(userKey, { ...current, enrolled: [...current.enrolled, courseId] });
+      return res.json(saved);
+    } catch (error) {
+      return res.status(400).json({ error: error.message || 'Invalid enrollment' });
+    }
+  });
+
+  app.post('/api/learning/complete', (req, res) => {
+    try {
+      const userKey = getUserKey(req);
+      const current = getUserLearning(userKey);
+      const courseId = Number(req.body?.courseId);
+      const moduleIndex = Number(req.body?.moduleIndex);
+      const course = courses.find(item => item.id === courseId);
+
+      if (!course) throw new Error('Course not found');
+      if (!current.enrolled.includes(courseId)) throw new Error('Course is not enrolled');
+
+      const done = current.completed[courseId] || [];
+      if (done.includes(moduleIndex)) return res.json(current);
+
+      const nextCompleted = { ...current.completed, [courseId]: [...done, moduleIndex] };
+      const saved = setUserLearning(userKey, { ...current, completed: nextCompleted });
+      return res.json(saved);
+    } catch (error) {
+      return res.status(400).json({ error: error.message || 'Invalid completion' });
+    }
+  });
+
+  app.post('/api/learning/plan', (req, res) => {
+    try {
+      const userKey = getUserKey(req);
+      const current = getUserLearning(userKey);
+      const planId = Number(req.body?.planId);
+      if (!plans.some(plan => plan.id === planId)) throw new Error('Plan not found');
+
+      const saved = setUserLearning(userKey, { ...current, planId });
+      return res.json(saved);
+    } catch (error) {
+      return res.status(400).json({ error: error.message || 'Invalid plan selection' });
+    }
+  });
+
+  app.delete('/api/learning/:courseId', (req, res) => {
+    try {
+      const userKey = getUserKey(req);
+      const current = getUserLearning(userKey);
+      const courseId = Number(req.params.courseId);
+      const nextCompleted = { ...current.completed };
+      delete nextCompleted[courseId];
+
+      const saved = setUserLearning(userKey, {
+        ...current,
+        enrolled: current.enrolled.filter(value => value !== courseId),
+        completed: nextCompleted,
+      });
+      return res.json(saved);
+    } catch (error) {
+      return res.status(400).json({ error: error.message || 'Failed to remove course' });
+    }
+  });
+
+  return app;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+  const port = Number(process.env.PORT) || 3001;
+  const app = createServerApp();
+  app.listen(port, () => {
+    console.log(`LearnHub API running on http://localhost:${port}`);
+  });
+}

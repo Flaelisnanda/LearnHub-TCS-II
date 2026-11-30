@@ -1,25 +1,49 @@
-// Storage is injected so persistence can be verified without a device.
+// Pure domain validation and repository for learner enrollments, module completion,
+// plan selection and learner profile. Free of React and platform dependencies.
 export const STORAGE_KEY = '@learnhub/learning-v1';
 
-// Avatars are stored inline (data URI or local file URI) inside the snapshot.
-// The cap keeps a single photo from exhausting AsyncStorage / localStorage quota.
 export const MAX_AVATAR_URI_LENGTH = 1_500_000;
 export const MAX_DISPLAY_NAME_LENGTH = 60;
 export const AVATAR_SOURCES = ['camera', 'library'];
-const AVATAR_URI_SCHEMES = ['data:image/', 'file:', 'content:', 'blob:', 'ph://', 'assets-library://', 'http://', 'https://'];
+const AVATAR_URI_SCHEMES = [
+  'data:image/',
+  'file:',
+  'content:',
+  'blob:',
+  'ph://',
+  'assets-library://',
+  'https://',
+];
 
-export const emptyProfile = () => ({ displayName: '', avatarUri: null, avatarSource: null, avatarUpdatedAt: null });
-export const emptyLearning = () => ({ version: 1, enrolled: [], completed: {}, planId: null, profile: emptyProfile() });
+export const emptyProfile = () => ({
+  displayName: '',
+  avatarUri: null,
+  avatarSource: null,
+  avatarUpdatedAt: null,
+});
+
+export const emptyLearning = () => ({
+  version: 1,
+  enrolled: [],
+  completed: {},
+  planId: null,
+  profile: emptyProfile(),
+});
 
 export function isSupportedAvatarUri(uri) {
-  return typeof uri === 'string' && uri.length > 0 && uri.length <= MAX_AVATAR_URI_LENGTH &&
-    AVATAR_URI_SCHEMES.some(scheme => uri.startsWith(scheme));
+  return (
+    typeof uri === 'string' &&
+    uri.length > 0 &&
+    uri.length <= MAX_AVATAR_URI_LENGTH &&
+    AVATAR_URI_SCHEMES.some(scheme => uri.startsWith(scheme))
+  );
 }
 
-// Snapshots written before etapa 7 have no profile: they are migrated to an empty one.
 export function validateProfile(profile) {
   if (profile === undefined || profile === null) return emptyProfile();
-  if (typeof profile !== 'object' || Array.isArray(profile)) throw new Error('Invalid profile');
+  if (typeof profile !== 'object' || Array.isArray(profile)) {
+    throw new Error('Invalid profile');
+  }
 
   const { displayName = '', avatarUri = null, avatarSource = null, avatarUpdatedAt = null } = profile;
 
@@ -27,7 +51,9 @@ export function validateProfile(profile) {
     throw new Error('Invalid profile name');
   }
   if (avatarUri === null) {
-    if (avatarSource !== null || avatarUpdatedAt !== null) throw new Error('Invalid avatar metadata');
+    if (avatarSource !== null || avatarUpdatedAt !== null) {
+      throw new Error('Invalid avatar metadata');
+    }
     return { displayName, avatarUri: null, avatarSource: null, avatarUpdatedAt: null };
   }
   if (!isSupportedAvatarUri(avatarUri)) throw new Error('Invalid avatar reference');
@@ -39,9 +65,15 @@ export function validateProfile(profile) {
 }
 
 export function validateLearning(data, courses, plans) {
-  if (!data || data.version !== 1 || !Array.isArray(data.enrolled) ||
-      !data.completed || typeof data.completed !== 'object' || Array.isArray(data.completed) ||
-      !(data.planId === null || plans.some(plan => plan.id === data.planId))) {
+  if (
+    !data ||
+    data.version !== 1 ||
+    !Array.isArray(data.enrolled) ||
+    !data.completed ||
+    typeof data.completed !== 'object' ||
+    Array.isArray(data.completed) ||
+    !(data.planId === null || plans.some(plan => plan.id === data.planId))
+  ) {
     throw new Error('Invalid learning data');
   }
   const unique = values => new Set(values).size === values.length;
@@ -50,8 +82,13 @@ export function validateLearning(data, courses, plans) {
   }
   for (const [id, modules] of Object.entries(data.completed)) {
     const course = courses.find(item => String(item.id) === id);
-    if (!course || !data.enrolled.includes(course.id) || !Array.isArray(modules) || !unique(modules) ||
-        modules.some(index => !Number.isInteger(index) || index < 0 || index >= course.modules.length)) {
+    if (
+      !course ||
+      !data.enrolled.includes(course.id) ||
+      !Array.isArray(modules) ||
+      !unique(modules) ||
+      modules.some(index => !Number.isInteger(index) || index < 0 || index >= course.modules.length)
+    ) {
       throw new Error('Invalid module completion');
     }
   }

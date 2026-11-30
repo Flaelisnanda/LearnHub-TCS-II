@@ -1,6 +1,6 @@
-// Pure global-state layer. It holds every piece of state shared by more than one
-// screen and is free of React and of I/O, so it can be unit tested in Node.
-import { emptyLearning, emptyProfile, MAX_DISPLAY_NAME_LENGTH } from '../learningRepository';
+// Pure global-state layer for the learning domain. Free of React and I/O so it
+// can be imported directly by Node unit tests with code coverage enabled.
+import { emptyLearning, emptyProfile, MAX_DISPLAY_NAME_LENGTH } from './learningRepository.js';
 
 export const FILTER_CATEGORIES = ['Todos', 'Mobile', 'Backend', 'UI/UX'];
 export const DEFAULT_CATEGORY = 'Todos';
@@ -11,15 +11,12 @@ const emptyDeviceSlice = () => ({ status: DEVICE_STATUS.IDLE, message: '' });
 
 export function createInitialState() {
   return {
-    // Persisted slice: mirrored in storage, shared by Curso, Progresso, Planos and Perfil.
     persisted: emptyLearning(),
-    // Session slice: search/category filters shared by Início and the track cards.
     filters: { query: '', category: DEFAULT_CATEGORY },
     status: 'loading', // loading | ready | error
     busy: false,
     error: '',
     notice: '',
-    // Device slice: outcome of the last camera/gallery and share interactions.
     device: { photo: emptyDeviceSlice(), share: emptyDeviceSlice() },
   };
 }
@@ -67,11 +64,6 @@ export function learningReducer(state, action) {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Domain transitions over the persisted slice. Pure: they return the next
-// snapshot (or the same one when nothing changes) and never mutate the input.
-// ---------------------------------------------------------------------------
-
 export function enrollCourse(persisted, courseId) {
   if (persisted.enrolled.includes(courseId)) return persisted;
   return { ...persisted, enrolled: [...persisted.enrolled, courseId] };
@@ -113,17 +105,15 @@ export function clearAvatar(persisted) {
   return { ...persisted, profile: { ...profile, avatarUri: null, avatarSource: null, avatarUpdatedAt: null } };
 }
 
-// ---------------------------------------------------------------------------
-// Selectors shared by the screens.
-// ---------------------------------------------------------------------------
-
-const normalize = text => String(text).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const normalize = text => String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 export function selectVisibleCourses(courses, filters) {
   const term = normalize(filters.query.trim());
-  return courses.filter(course =>
-    (filters.category === DEFAULT_CATEGORY || course.category === filters.category) &&
-    normalize(`${course.title} ${course.category} ${course.description}`).includes(term));
+  return courses.filter(
+    course =>
+      (filters.category === DEFAULT_CATEGORY || course.category === filters.category) &&
+      normalize(`${course.title} ${course.category} ${course.description}`).includes(term),
+  );
 }
 
 export function selectCoursePercentage(persisted, course) {
@@ -140,5 +130,9 @@ export function selectAverageProgress(persisted, courses) {
 export function selectInitials(profile) {
   const name = profile?.displayName?.trim();
   if (!name) return 'LH';
-  return name.split(/\s+/).slice(0, 2).map(part => part[0].toUpperCase()).join('');
+  return name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map(part => part[0].toUpperCase())
+    .join('');
 }

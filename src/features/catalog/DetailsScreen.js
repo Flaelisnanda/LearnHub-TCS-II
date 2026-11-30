@@ -1,0 +1,536 @@
+import React, { useState } from 'react';
+import { Image, Modal, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  Award,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Clock3,
+  FileText,
+  Globe,
+  GraduationCap,
+  MonitorSmartphone,
+  Pause,
+  Play,
+  PlayCircle,
+  Sparkles,
+  Users,
+  X,
+} from 'lucide-react-native';
+import { Action } from '../../shared/components/Action.js';
+import { COLORS, styles } from '../../shared/theme/styles.js';
+import { announce } from '../accessibility/accessibility.js';
+import { getModuleLessons } from './catalogData.js';
+
+export function DetailsScreen({ course, onEnroll, enrolled, completed, onComplete }) {
+  const { width } = useWindowDimensions();
+  const isWide = width >= 940;
+  const innerStyle = width >= 860 ? styles.pageInner : styles.pageInnerMobile;
+
+  const [openSections, setOpenSections] = useState([0]);
+  const [activeLesson, setActiveLesson] = useState(null); // { lesson, moduleIndex }
+  const [playing, setPlaying] = useState(false);
+
+  const allExpanded = openSections.length === course.modules.length;
+  const progressPct = Math.round((completed.length / course.modules.length) * 100);
+  const totalMaterials = course.modules.length * 2;
+  const outcomes = course.outcomes || [
+    `Dominar os fundamentos práticos de ${course.title}`,
+    'Aplicar boas práticas de arquitetura e organização de código',
+    'Desenvolver funcionalidades completas do zero à entrega',
+    'Validar fluxos reais com segurança e acessibilidade',
+  ];
+
+  const toggleSection = index => {
+    setOpenSections(current =>
+      current.includes(index) ? current.filter(i => i !== index) : [...current, index],
+    );
+  };
+
+  const toggleAllSections = () => {
+    setOpenSections(allExpanded ? [] : course.modules.map((_, idx) => idx));
+  };
+
+  const openLesson = (lesson, moduleIndex) => {
+    setPlaying(lesson.type === 'video');
+    setActiveLesson({ lesson, moduleIndex });
+    announce(`Abrindo ${lesson.title}`);
+  };
+
+  const openPreview = () => {
+    const firstLessons = getModuleLessons(course, 0);
+    openLesson(firstLessons[0], 0);
+  };
+
+  const closeLesson = () => {
+    setPlaying(false);
+    setActiveLesson(null);
+  };
+
+  const enrollmentCard = (
+    <View style={styles.purchaseSidebarCard}>
+      <Action
+        style={styles.previewThumbWrap}
+        onPress={openPreview}
+        accessibilityLabel={`Assistir prévia em vídeo de ${course.title}`}
+      >
+        <Image
+          accessible={false}
+          importantForAccessibility="no"
+          source={{ uri: course.image }}
+          style={styles.previewThumbImage}
+          resizeMode="cover"
+        />
+        <View style={styles.previewPlayCircle}>
+          <Play accessible={false} importantForAccessibility="no" size={22} color={COLORS.primary} fill={COLORS.primary} />
+        </View>
+        <Text style={styles.previewLabel}>Assistir aula demonstrativa</Text>
+      </Action>
+
+      <View style={styles.purchaseBody}>
+        <View style={styles.bigPriceRow}>
+          <Text style={styles.priceText}>{course.price}</Text>
+          <View style={styles.badgeNew}>
+            <Text style={styles.badgeNewText}>Demo gratuita</Text>
+          </View>
+        </View>
+        <Text style={styles.discountText}>Matrícula acadêmica sem cobrança</Text>
+
+        <Action
+          style={[styles.primaryButton, { marginTop: 16 }]}
+          onPress={onEnroll}
+          accessibilityLabel={
+            enrolled
+              ? `Ir para Minha jornada de ${course.title}`
+              : `Matricular-se no curso ${course.title} em modo demonstração`
+          }
+        >
+          <Text style={styles.primaryButtonText}>
+            {enrolled ? 'Ver minha jornada' : 'Matricular-se gratuitamente'}
+          </Text>
+        </Action>
+
+        <Action
+          style={[styles.outlineButton, { marginTop: 10 }]}
+          onPress={openPreview}
+          accessibilityLabel="Abrir ambiente de estudos do curso"
+        >
+          <Text style={styles.outlineButtonText}>Explorar materiais (Vídeo + PDF)</Text>
+        </Action>
+
+        <Text style={styles.includesTitle}>Recursos incluídos na trilha:</Text>
+        <View style={styles.includesRow}>
+          <PlayCircle accessible={false} importantForAccessibility="no" size={15} color={COLORS.primary} />
+          <Text style={styles.includesText}>{course.duration} de aulas em vídeo</Text>
+        </View>
+        <View style={styles.includesRow}>
+          <FileText accessible={false} importantForAccessibility="no" size={15} color={COLORS.primary} />
+          <Text style={styles.includesText}>{course.modules.length} guias de revisão em PDF</Text>
+        </View>
+        <View style={styles.includesRow}>
+          <MonitorSmartphone accessible={false} importantForAccessibility="no" size={15} color={COLORS.primary} />
+          <Text style={styles.includesText}>Acesso multiplataforma Web e Mobile</Text>
+        </View>
+        <View style={styles.includesRow}>
+          <Award accessible={false} importantForAccessibility="no" size={15} color={COLORS.primary} />
+          <Text style={styles.includesText}>Persistência offline-first do progresso</Text>
+        </View>
+      </View>
+    </View>
+  );
+
+  return (
+    <View>
+      {/* Slate-Navy Course Header */}
+      <View style={styles.darkBannerFull}>
+        <View style={innerStyle}>
+          <View style={{ maxWidth: isWide ? 760 : '100%' }}>
+            <Text style={styles.detailsCategory}>
+              Trilha {course.category} • Curso Prático
+            </Text>
+            <Text style={styles.detailsTitle}>{course.title}</Text>
+            <Text style={styles.detailsSubtitle}>{course.subtitle || course.description}</Text>
+
+            <View
+              accessible
+              accessibilityLabel={`Avaliação ${course.rating} de 5 estrelas, ${course.students} estudantes, carga horária ${course.duration}`}
+              style={styles.ratingRow}
+            >
+              {!!course.badge && (
+                <View style={styles.badgePopular}>
+                  <Text style={styles.badgePopularText}>{course.badge}</Text>
+                </View>
+              )}
+              <View style={[styles.ratingPill, { marginBottom: 0 }]}>
+                <Text style={[styles.ratingNumber, { color: COLORS.amberLight }]}>
+                  ★ {course.rating.toFixed(1)}
+                </Text>
+              </View>
+              <View style={styles.metaInfo}>
+                <Users accessible={false} importantForAccessibility="no" size={14} color="#CBD5E1" />
+                <Text style={styles.detailsMetaText}>
+                  {course.students.toLocaleString('pt-BR')} estudantes
+                </Text>
+              </View>
+              <View style={styles.metaInfo}>
+                <Clock3 accessible={false} importantForAccessibility="no" size={14} color="#CBD5E1" />
+                <Text style={styles.detailsMetaText}>{course.duration}</Text>
+              </View>
+            </View>
+
+            <Text style={styles.detailsAuthor}>
+              Ministrado por <Text style={{ color: '#5EEAD4', fontWeight: '700' }}>{course.author}</Text>
+            </Text>
+
+            <View style={[styles.ratingRow, { marginTop: 8 }]}>
+              <View style={styles.metaInfo}>
+                <Sparkles accessible={false} importantForAccessibility="no" size={13} color="#CBD5E1" />
+                <Text style={styles.detailsMetaText}>
+                  Atualizado em {course.updatedAt || '11/2026'}
+                </Text>
+              </View>
+              <View style={styles.metaInfo}>
+                <Globe accessible={false} importantForAccessibility="no" size={13} color="#CBD5E1" />
+                <Text style={styles.detailsMetaText}>Português (Brasil)</Text>
+              </View>
+            </View>
+          </View>
+        </View>
+      </View>
+
+      <View style={innerStyle}>
+        {!isWide && enrollmentCard}
+
+        <View style={isWide ? styles.detailsColumns : undefined}>
+          <View style={styles.detailsMainCol}>
+            {/* Learning Outcomes Card */}
+            <View style={styles.whatYouLearnBox}>
+              <Text accessibilityRole="header" style={[styles.sectionTitle, { marginTop: 0 }]}>
+                Competências desenvolvidas neste curso
+              </Text>
+              <View style={styles.outcomesGrid}>
+                {outcomes.map(item => (
+                  <View
+                    key={item}
+                    style={[styles.outcomeItem, { width: isWide ? '50%' : '100%' }]}
+                  >
+                    <Check accessible={false} importantForAccessibility="no" size={16} color={COLORS.primary} />
+                    <Text style={styles.outcomeText}>{item}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+
+            {/* Modules & Lessons */}
+            <Text accessibilityRole="header" style={styles.sectionTitle}>
+              Programa de módulos e materiais
+            </Text>
+            <View style={styles.curriculumSummaryRow}>
+              <Text style={styles.metaText}>
+                {course.modules.length} módulos • {totalMaterials} materiais (Vídeo + PDF) • {course.duration}
+              </Text>
+              <Action
+                style={{ minHeight: 34, justifyContent: 'center' }}
+                onPress={toggleAllSections}
+                accessibilityLabel={allExpanded ? 'Recolher todos os módulos' : 'Expandir todos os módulos'}
+              >
+                <Text style={styles.linkButtonText}>
+                  {allExpanded ? 'Recolher todos' : 'Expandir todos os módulos'}
+                </Text>
+              </Action>
+            </View>
+
+            <View style={{ marginBottom: 24 }}>
+              {course.modules.map((module, index) => {
+                const isOpen = openSections.includes(index);
+                const isDone = completed.includes(index);
+                const lessons = getModuleLessons(course, index);
+
+                return (
+                  <View key={module} style={styles.moduleContainer}>
+                    <Action
+                      style={styles.moduleHeaderButton}
+                      accessibilityLabel={`Módulo ${index + 1}: ${module}${isDone ? ', concluído' : ''}`}
+                      accessibilityHint={isOpen ? 'Recolhe os materiais deste módulo' : 'Mostra vídeo e PDF deste módulo'}
+                      accessibilityState={{ expanded: isOpen }}
+                      onPress={() => toggleSection(index)}
+                    >
+                      <View style={styles.moduleNumberBadge}>
+                        <Text style={styles.moduleNumberText}>{index + 1}</Text>
+                      </View>
+                      <Text style={styles.moduleText}>{module}</Text>
+                      <Text style={styles.metaText}>
+                        {isDone ? '✓ Concluído' : `${lessons.length} itens`}
+                      </Text>
+                      {isOpen ? (
+                        <ChevronUp accessible={false} importantForAccessibility="no" size={18} color={COLORS.ink} />
+                      ) : (
+                        <ChevronDown accessible={false} importantForAccessibility="no" size={18} color={COLORS.ink} />
+                      )}
+                    </Action>
+
+                    {isOpen && (
+                      <View style={styles.lessonList}>
+                        {lessons.map(lesson => {
+                          const isVideo = lesson.type === 'video';
+                          return (
+                            <Action
+                              key={lesson.id}
+                              style={styles.lessonRow}
+                              onPress={() => openLesson(lesson, index)}
+                              accessibilityLabel={`${lesson.title}, ${lesson.meta}`}
+                              accessibilityHint={
+                                isVideo ? 'Abre o player da aula em vídeo' : 'Abre a apostila em PDF'
+                              }
+                            >
+                              {isVideo ? (
+                                <PlayCircle
+                                  accessible={false}
+                                  importantForAccessibility="no"
+                                  size={17}
+                                  color={COLORS.primary}
+                                />
+                              ) : (
+                                <FileText
+                                  accessible={false}
+                                  importantForAccessibility="no"
+                                  size={17}
+                                  color={COLORS.inkSoft}
+                                />
+                              )}
+                              <View style={{ flex: 1 }}>
+                                <Text style={[styles.lessonTitle, lesson.preview && styles.lessonTitlePreview]}>
+                                  {lesson.title}
+                                </Text>
+                              </View>
+                              {lesson.preview && <Text style={styles.lessonPreviewTag}>Amostra</Text>}
+                              <Text style={styles.metaText}>{lesson.meta}</Text>
+                            </Action>
+                          );
+                        })}
+
+                        {enrolled && (
+                          <View style={styles.moduleFooterRow}>
+                            <Action
+                              accessibilityLabel={`${isDone ? 'Módulo concluído' : 'Concluir módulo'}: ${module}`}
+                              accessibilityHint="Registra a conclusão deste módulo no seu progresso"
+                              accessibilityState={{ disabled: isDone, checked: isDone }}
+                              disabled={isDone}
+                              style={[styles.chip, isDone && styles.chipActive]}
+                              onPress={() => onComplete(index)}
+                            >
+                              <Text style={[styles.chipText, isDone && styles.chipTextActive]}>
+                                {isDone ? '✓ Módulo concluído' : 'Marcar módulo como concluído'}
+                              </Text>
+                            </Action>
+                          </View>
+                        )}
+                      </View>
+                    )}
+                  </View>
+                );
+              })}
+            </View>
+
+            {/* About & Instructor */}
+            <Text accessibilityRole="header" style={styles.sectionTitle}>
+              Sobre a formação
+            </Text>
+            <Text style={styles.description}>{course.description}</Text>
+
+            <View style={styles.instructorBox}>
+              <Text accessibilityRole="header" style={[styles.sectionTitle, { marginTop: 0 }]}>
+                Docente responsável
+              </Text>
+              <Text style={{ color: COLORS.primary, fontSize: 17, fontWeight: '800' }}>
+                {course.author}
+              </Text>
+              <Text style={[styles.metaText, { marginBottom: 8 }]}>
+                {course.authorRole || 'Especialista convidado(a) LearnHub'}
+              </Text>
+              <Text style={[styles.description, { marginBottom: 0 }]}>
+                Atua no desenvolvimento de soluções digitais escaláveis, com foco em didática orientada a projetos reais, código limpo e interfaces inclusivas.
+              </Text>
+            </View>
+          </View>
+
+          {isWide && <View style={styles.detailsSideCol}>{enrollmentCard}</View>}
+        </View>
+      </View>
+
+      {/* LearnHub Interactive Study Studio Modal */}
+      <Modal
+        visible={Boolean(activeLesson)}
+        animationType="slide"
+        transparent={false}
+        onRequestClose={closeLesson}
+      >
+        {activeLesson && (
+          <SafeAreaView style={[styles.safeArea, { backgroundColor: COLORS.ink }]}>
+            <View style={styles.classroomTopBar}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, paddingRight: 12 }}>
+                <View style={[styles.brandLogoBox, { width: 28, height: 28, borderRadius: 8 }]}>
+                  <GraduationCap accessible={false} importantForAccessibility="no" size={15} color="#FFF" />
+                </View>
+                <Text style={{ color: '#FFF', fontWeight: '700', fontSize: 15 }} numberOfLines={1}>
+                  {course.title}
+                </Text>
+                {enrolled && (
+                  <Text style={{ color: '#5EEAD4', fontSize: 12, fontWeight: '700' }}>
+                    • {progressPct}% concluído
+                  </Text>
+                )}
+              </View>
+              <Action
+                style={[styles.headerButton, { backgroundColor: '#1E293B', borderColor: '#334155' }]}
+                onPress={closeLesson}
+                accessibilityLabel="Fechar ambiente de aula"
+              >
+                <X accessible={false} importantForAccessibility="no" size={16} color="#FFF" />
+                <Text style={[styles.headerButtonText, { color: '#FFF' }]}>Voltar ao curso</Text>
+              </Action>
+            </View>
+
+            <View style={isWide ? styles.classroomBodyDesktop : { flex: 1, backgroundColor: COLORS.canvas }}>
+              <ScrollView style={styles.classroomMain}>
+                {activeLesson.lesson.type === 'video' ? (
+                  <View style={styles.videoStage}>
+                    <PlayCircle accessible={false} importantForAccessibility="no" size={54} color="#5EEAD4" />
+                    <Text accessibilityRole="header" style={styles.videoPlayerStatus}>
+                      {activeLesson.lesson.title}
+                    </Text>
+                    <Text style={styles.detailsMetaText}>
+                      {playing ? 'Reproduzindo aula demonstrativa...' : 'Reprodução pausada'} • {activeLesson.lesson.meta}
+                    </Text>
+
+                    <View style={styles.videoTimelineBar}>
+                      <View style={[styles.videoTimelineFill, { width: playing ? '46%' : '20%' }]} />
+                    </View>
+
+                    <Action
+                      style={[styles.primaryButton, { marginTop: 14 }]}
+                      onPress={() => setPlaying(current => !current)}
+                      accessibilityLabel={playing ? 'Pausar vídeo' : 'Reproduzir vídeo'}
+                    >
+                      {playing ? (
+                        <Pause accessible={false} importantForAccessibility="no" size={16} color="#FFF" />
+                      ) : (
+                        <Play accessible={false} importantForAccessibility="no" size={16} color="#FFF" />
+                      )}
+                      <Text style={styles.primaryButtonText}>
+                        {playing ? 'Pausar vídeo' : 'Reproduzir aula'}
+                      </Text>
+                    </Action>
+                  </View>
+                ) : (
+                  <View style={styles.pdfStage}>
+                    <View style={styles.pdfSheet}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+                        <FileText accessible={false} importantForAccessibility="no" size={28} color={COLORS.primary} />
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.eyebrow}>Apostila digital em PDF</Text>
+                          <Text accessibilityRole="header" style={styles.courseTitle}>
+                            {activeLesson.lesson.fileName}
+                          </Text>
+                          <Text style={styles.metaText}>{activeLesson.lesson.meta}</Text>
+                        </View>
+                      </View>
+                      <Text style={[styles.description, { marginBottom: 0 }]}>
+                        {activeLesson.lesson.summary}
+                      </Text>
+                    </View>
+                  </View>
+                )}
+
+                <View style={{ padding: 24, maxWidth: 820 }}>
+                  <Text accessibilityRole="header" style={[styles.sectionTitle, { marginTop: 0 }]}>
+                    Resumo da aula
+                  </Text>
+                  <Text style={styles.description}>{activeLesson.lesson.summary}</Text>
+
+                  <Text accessibilityRole="header" style={styles.sectionTitle}>
+                    Roteiro de estudo
+                  </Text>
+                  {activeLesson.lesson.highlights.map(item => (
+                    <View key={item} style={styles.moduleItem}>
+                      <Check accessible={false} importantForAccessibility="no" size={16} color={COLORS.primary} />
+                      <Text style={styles.moduleText}>{item}</Text>
+                    </View>
+                  ))}
+
+                  {enrolled && !completed.includes(activeLesson.moduleIndex) && (
+                    <Action
+                      style={[styles.primaryButton, { marginTop: 16, alignSelf: 'flex-start' }]}
+                      onPress={() => onComplete(activeLesson.moduleIndex)}
+                      accessibilityLabel="Concluir este módulo"
+                    >
+                      <Text style={styles.primaryButtonText}>
+                        ✓ Concluir módulo {activeLesson.moduleIndex + 1}
+                      </Text>
+                    </Action>
+                  )}
+                </View>
+              </ScrollView>
+
+              {isWide && (
+                <ScrollView style={styles.classroomSidebar}>
+                  <View style={{ padding: 16, borderBottomWidth: 1, borderBottomColor: COLORS.border }}>
+                    <Text style={{ fontWeight: '800', fontSize: 15, color: COLORS.ink }}>
+                      Roteiro do curso
+                    </Text>
+                  </View>
+                  {course.modules.map((modTitle, modIdx) => {
+                    const modLessons = getModuleLessons(course, modIdx);
+                    const modDone = completed.includes(modIdx);
+                    return (
+                      <View key={modTitle} style={{ borderBottomWidth: 1, borderBottomColor: COLORS.border }}>
+                        <View style={{ padding: 12, backgroundColor: COLORS.canvas }}>
+                          <Text style={{ fontWeight: '700', fontSize: 13, color: COLORS.ink }}>
+                            Módulo {modIdx + 1}: {modTitle} {modDone ? '✓' : ''}
+                          </Text>
+                        </View>
+                        {modLessons.map(item => {
+                          const selected = item.id === activeLesson.lesson.id;
+                          return (
+                            <Action
+                              key={item.id}
+                              style={[
+                                { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 },
+                                selected && { backgroundColor: COLORS.primaryTint },
+                              ]}
+                              onPress={() => openLesson(item, modIdx)}
+                              accessibilityLabel={`Alternar para ${item.title}`}
+                            >
+                              {item.type === 'video' ? (
+                                <PlayCircle accessible={false} importantForAccessibility="no" size={15} color={COLORS.primary} />
+                              ) : (
+                                <FileText accessible={false} importantForAccessibility="no" size={15} color={COLORS.inkSoft} />
+                              )}
+                              <View style={{ flex: 1 }}>
+                                <Text
+                                  style={{
+                                    fontSize: 13,
+                                    color: selected ? COLORS.primary : COLORS.ink,
+                                    fontWeight: selected ? '800' : '500',
+                                  }}
+                                >
+                                  {item.title}
+                                </Text>
+                                <Text style={styles.metaText}>{item.meta}</Text>
+                              </View>
+                            </Action>
+                          );
+                        })}
+                      </View>
+                    );
+                  })}
+                </ScrollView>
+              )}
+            </View>
+          </SafeAreaView>
+        )}
+      </Modal>
+    </View>
+  );
+}
