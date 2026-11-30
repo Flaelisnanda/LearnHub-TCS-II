@@ -56,6 +56,7 @@ const { PlansScreen } = await import('../src/features/plans/PlansScreen.js');
 const { HelpScreen } = await import('../src/features/accessibility/HelpScreen.js');
 const { SkeletonBootScreen, SkeletonCard } = await import('../src/shared/components/SkeletonCard.js');
 const { StatusBanner } = await import('../src/shared/components/StatusBanner.js');
+const { SwipeBackView } = await import('../src/shared/components/SwipeBackView.js');
 
 const mockLearningValue = (overrides = {}) => ({
   busy: false,
@@ -164,4 +165,9 @@ test('SkeletonCard, SkeletonBootScreen and StatusBanner render accessible states
 
   const emptyBanner = renderToStaticMarkup(React.createElement(StatusBanner, { variant: 'info', message: '' }));
   assert.equal(emptyBanner, '');
+
+  const swipeHtml = renderToStaticMarkup(
+    React.createElement(SwipeBackView, { enabled: true, onBack: () => {} }, React.createElement('span', null, 'Conteudo')),
+  );
+  assert.match(swipeHtml, /Conteudo/);
 });

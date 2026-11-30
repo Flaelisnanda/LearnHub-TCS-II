@@ -23,11 +23,22 @@ export const Animated = {
     constructor(v) {
       this._value = v;
     }
+    setValue(v) {
+      this._value = v;
+    }
   },
-  timing: () => ({ start: () => {}, stop: () => {} }),
+  timing: () => ({ start: cb => cb?.(), stop: () => {} }),
+  spring: () => ({ start: cb => cb?.(), stop: () => {} }),
   sequence: () => ({ start: () => {}, stop: () => {} }),
   loop: () => ({ start: () => {}, stop: () => {} }),
   View,
+};
+
+export const PanResponder = {
+  create: config => ({
+    panHandlers: {},
+    _config: config,
+  }),
 };
 
 export const Text = ({ children, accessibilityRole }) =>

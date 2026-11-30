@@ -12,6 +12,7 @@ export function Action({ style, children, onFocus, onBlur, ...props }) {
     <TouchableOpacity
       accessibilityRole="button"
       activeOpacity={0.7}
+      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
       {...props}
       disabled={disabled}
       accessibilityState={{ ...props.accessibilityState, disabled: Boolean(disabled) }}
@@ -23,7 +24,7 @@ export function Action({ style, children, onFocus, onBlur, ...props }) {
         setFocused(false);
         onBlur?.(event);
       }}
-      style={[style, styles.touchTarget, focused && styles.focusRing, disabled && styles.disabledControl]}
+      style={[styles.touchTarget, style, focused && styles.focusRing, disabled && styles.disabledControl]}
     >
       {children}
     </TouchableOpacity>

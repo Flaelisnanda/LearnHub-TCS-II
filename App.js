@@ -29,6 +29,7 @@ import { AppFooter } from './src/shared/components/AppFooter.js';
 import { AppHeader } from './src/shared/components/AppHeader.js';
 import { SkeletonBootScreen } from './src/shared/components/SkeletonCard.js';
 import { StatusBanner } from './src/shared/components/StatusBanner.js';
+import { SwipeBackView } from './src/shared/components/SwipeBackView.js';
 import { COLORS, styles } from './src/shared/theme/styles.js';
 
 const tabs = [
@@ -108,7 +109,12 @@ function AppShell() {
     <NavigationContainer linking={linking}>
       <Stack.Navigator
         initialRouteName="home"
-        screenOptions={{ headerShown: false, gestureEnabled: true, fullScreenGestureEnabled: false }}
+        screenOptions={{
+          headerShown: false,
+          gestureEnabled: true,
+          fullScreenGestureEnabled: true,
+          animation: 'slide_from_right',
+        }}
       >
         {['home', 'details', 'progress', 'plans', 'profile', 'help'].map(name => (
           <Stack.Screen key={name} name={name} component={LearningScreen} />
@@ -120,7 +126,7 @@ function AppShell() {
 
 function LearningScreen({ route, navigation }) {
   const { width } = useWindowDimensions();
-  const isDesktop = width >= 860;
+  const isDesktop = width >= 1024;
   const {
     enrolled,
     completed,
@@ -167,9 +173,19 @@ function LearningScreen({ route, navigation }) {
     }
   };
 
+  const canGoBack = navigation.canGoBack() || activeTab !== 'home';
+
   const back = () => {
-    if (navigation.canGoBack()) navigation.goBack();
+    if (navigation.canGoBack()) {
+      navigation.goBack();
+    } else if (activeTab !== 'home') {
+      navigate('home');
+    }
   };
+
+  useEffect(() => {
+    scroll.current?.scrollTo?.({ x: 0, y: 0, animated: false });
+  }, [activeTab, courseId]);
 
   useEffect(() => {
     if (!isFocused) return;
@@ -235,7 +251,7 @@ function LearningScreen({ route, navigation }) {
       <View style={styles.appFrame}>
         <AppHeader
           activeTab={activeTab}
-          canGoBack={navigation.canGoBack()}
+          canGoBack={canGoBack}
           onBack={back}
           onNavigate={navigate}
         />
@@ -273,51 +289,53 @@ function LearningScreen({ route, navigation }) {
           </View>
         )}
 
-        <ScrollView
-          ref={scroll}
-          style={styles.content}
-          contentContainerStyle={styles.contentScrollGrow}
-          keyboardShouldPersistTaps="handled"
-        >
-          <View>
-            {activeTab === 'help' && <HelpScreen onExplore={() => navigate('home')} />}
-            {activeTab === 'home' && (
-              <HomeScreen isFocused={isFocused} onOpenCourse={id => navigate('details', id, undefined, { push: true })} />
-            )}
-            {activeTab === 'details' && (
-              <DetailsScreen
-                course={selectedCourse}
-                onEnroll={enroll}
-                enrolled={enrolled.includes(selectedCourse.id)}
-                completed={completed[selectedCourse.id] || []}
-                onComplete={finishModule}
-              />
-            )}
-            {activeTab === 'progress' && (
-              <ProgressScreen
-                onRemove={async id => {
-                  if (await removeCourse(id)) notify('Matrícula e progresso removidos deste dispositivo.');
-                }}
-                enrolled={enrolled}
-                onOpenCourse={id => navigate('details', id, undefined, { push: true })}
-                onExplore={() => navigate('home')}
-                onOpenProfile={() => navigate('profile')}
-              />
-            )}
-            {activeTab === 'plans' && (
-              <PlansScreen
-                selectedId={planId}
-                onSelect={async plan => {
-                  if (!(await selectPlan(plan.id))) return;
-                  notify(`Plano ${plan.name} selecionado em modo demonstração. Nenhuma cobrança realizada.`);
-                }}
-              />
-            )}
-            {activeTab === 'profile' && <ProfileScreen onAnnounce={notify} onExplore={() => navigate('home')} />}
-          </View>
+        <SwipeBackView enabled={canGoBack} onBack={back}>
+          <ScrollView
+            ref={scroll}
+            style={styles.content}
+            contentContainerStyle={styles.contentScrollGrow}
+            keyboardShouldPersistTaps="handled"
+          >
+            <View>
+              {activeTab === 'help' && <HelpScreen onExplore={() => navigate('home')} />}
+              {activeTab === 'home' && (
+                <HomeScreen isFocused={isFocused} onOpenCourse={id => navigate('details', id, undefined, { push: true })} />
+              )}
+              {activeTab === 'details' && (
+                <DetailsScreen
+                  course={selectedCourse}
+                  onEnroll={enroll}
+                  enrolled={enrolled.includes(selectedCourse.id)}
+                  completed={completed[selectedCourse.id] || []}
+                  onComplete={finishModule}
+                />
+              )}
+              {activeTab === 'progress' && (
+                <ProgressScreen
+                  onRemove={async id => {
+                    if (await removeCourse(id)) notify('Matrícula e progresso removidos deste dispositivo.');
+                  }}
+                  enrolled={enrolled}
+                  onOpenCourse={id => navigate('details', id, undefined, { push: true })}
+                  onExplore={() => navigate('home')}
+                  onOpenProfile={() => navigate('profile')}
+                />
+              )}
+              {activeTab === 'plans' && (
+                <PlansScreen
+                  selectedId={planId}
+                  onSelect={async plan => {
+                    if (!(await selectPlan(plan.id))) return;
+                    notify(`Plano ${plan.name} selecionado em modo demonstração. Nenhuma cobrança realizada.`);
+                  }}
+                />
+              )}
+              {activeTab === 'profile' && <ProfileScreen onAnnounce={notify} onExplore={() => navigate('home')} />}
+            </View>
 
-          <AppFooter onNavigate={navigate} />
-        </ScrollView>
+            <AppFooter onNavigate={navigate} />
+          </ScrollView>
+        </SwipeBackView>
 
         {!isDesktop && (
           <View style={styles.tabBar}>

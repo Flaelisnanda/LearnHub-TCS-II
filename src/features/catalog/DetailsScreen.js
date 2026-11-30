@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Image, Modal, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
+  ArrowLeft,
   Award,
   Check,
   ChevronDown,
@@ -16,9 +17,9 @@ import {
   PlayCircle,
   Sparkles,
   Users,
-  X,
 } from 'lucide-react-native';
 import { Action } from '../../shared/components/Action.js';
+import { SwipeBackView } from '../../shared/components/SwipeBackView.js';
 import { COLORS, styles } from '../../shared/theme/styles.js';
 import { announce } from '../accessibility/accessibility.js';
 import { getModuleLessons } from './catalogData.js';
@@ -31,6 +32,12 @@ export function DetailsScreen({ course, onEnroll, enrolled, completed, onComplet
   const [openSections, setOpenSections] = useState([0]);
   const [activeLesson, setActiveLesson] = useState(null); // { lesson, moduleIndex }
   const [playing, setPlaying] = useState(false);
+
+  useEffect(() => {
+    setOpenSections([0]);
+    setActiveLesson(null);
+    setPlaying(false);
+  }, [course.id]);
 
   const allExpanded = openSections.length === course.modules.length;
   const progressPct = Math.round((completed.length / course.modules.length) * 100);
@@ -142,19 +149,26 @@ export function DetailsScreen({ course, onEnroll, enrolled, completed, onComplet
 
   return (
     <View>
-      {/* Slate-Navy Course Header */}
-      <View style={styles.darkBannerFull}>
+      {/* Compact Course Header with Immediate Action Buttons */}
+      <View style={[styles.darkBannerFull, !isWide && { paddingVertical: 18, marginBottom: 16 }]}>
         <View style={innerStyle}>
           <View style={{ maxWidth: isWide ? 760 : '100%' }}>
             <Text style={styles.detailsCategory}>
-              Trilha {course.category} • Curso Prático
+              Trilha {course.category} • {course.duration}
             </Text>
-            <Text style={styles.detailsTitle}>{course.title}</Text>
-            <Text style={styles.detailsSubtitle}>{course.subtitle || course.description}</Text>
+            <Text style={[styles.detailsTitle, !isWide && { fontSize: 22, lineHeight: 28, marginBottom: 6 }]}>
+              {course.title}
+            </Text>
+            <Text
+              numberOfLines={isWide ? 3 : 2}
+              style={[styles.detailsSubtitle, !isWide && { fontSize: 14, lineHeight: 20, marginBottom: 10 }]}
+            >
+              {course.subtitle || course.description}
+            </Text>
 
             <View
               accessible
-              accessibilityLabel={`Avaliação ${course.rating} de 5 estrelas, ${course.students} estudantes, carga horária ${course.duration}`}
+              accessibilityLabel={`Avaliação ${course.rating} de 5 estrelas, ${course.students} estudantes, instrutor ${course.author}`}
               style={styles.ratingRow}
             >
               {!!course.badge && (
@@ -170,61 +184,79 @@ export function DetailsScreen({ course, onEnroll, enrolled, completed, onComplet
               <View style={styles.metaInfo}>
                 <Users accessible={false} importantForAccessibility="no" size={14} color="#CBD5E1" />
                 <Text style={styles.detailsMetaText}>
-                  {course.students.toLocaleString('pt-BR')} estudantes
+                  {course.students.toLocaleString('pt-BR')} alunos
                 </Text>
               </View>
-              <View style={styles.metaInfo}>
-                <Clock3 accessible={false} importantForAccessibility="no" size={14} color="#CBD5E1" />
-                <Text style={styles.detailsMetaText}>{course.duration}</Text>
-              </View>
+              <Text style={styles.detailsMetaText}>
+                Por <Text style={{ color: '#5EEAD4', fontWeight: '700' }}>{course.author}</Text>
+              </Text>
             </View>
 
-            <Text style={styles.detailsAuthor}>
-              Ministrado por <Text style={{ color: '#5EEAD4', fontWeight: '700' }}>{course.author}</Text>
-            </Text>
+            {isWide && (
+              <View style={[styles.ratingRow, { marginTop: 8 }]}>
+                <View style={styles.metaInfo}>
+                  <Sparkles accessible={false} importantForAccessibility="no" size={13} color="#CBD5E1" />
+                  <Text style={styles.detailsMetaText}>
+                    Atualizado em {course.updatedAt || '11/2026'}
+                  </Text>
+                </View>
+                <View style={styles.metaInfo}>
+                  <Globe accessible={false} importantForAccessibility="no" size={13} color="#CBD5E1" />
+                  <Text style={styles.detailsMetaText}>Português (Brasil)</Text>
+                </View>
+                <View style={styles.metaInfo}>
+                  <Clock3 accessible={false} importantForAccessibility="no" size={13} color="#CBD5E1" />
+                  <Text style={styles.detailsMetaText}>{course.duration}</Text>
+                </View>
+              </View>
+            )}
 
-            <View style={[styles.ratingRow, { marginTop: 8 }]}>
-              <View style={styles.metaInfo}>
-                <Sparkles accessible={false} importantForAccessibility="no" size={13} color="#CBD5E1" />
-                <Text style={styles.detailsMetaText}>
-                  Atualizado em {course.updatedAt || '11/2026'}
-                </Text>
+            {/* Quick Start Actions right at the top on mobile/tablet so user doesn't have to scroll */}
+            {!isWide && (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 14 }}>
+                <Action
+                  style={[styles.primaryButton, { flex: 1, minWidth: 160, paddingVertical: 11 }]}
+                  onPress={onEnroll}
+                  accessibilityLabel={
+                    enrolled
+                      ? `Ir para Minha jornada de ${course.title}`
+                      : `Matricular-se no curso ${course.title} em modo demonstração`
+                  }
+                >
+                  <Text style={styles.primaryButtonText}>
+                    {enrolled ? `Minha jornada (${progressPct}%)` : 'Matricular-se grátis'}
+                  </Text>
+                </Action>
+                <Action
+                  style={[
+                    styles.outlineButton,
+                    {
+                      backgroundColor: '#1E293B',
+                      borderColor: '#334155',
+                      paddingVertical: 11,
+                      paddingHorizontal: 14,
+                    },
+                  ]}
+                  onPress={openPreview}
+                  accessibilityLabel={`Abrir primeira aula em vídeo de ${course.title}`}
+                >
+                  <View style={styles.inlineRow}>
+                    <Play accessible={false} importantForAccessibility="no" size={15} color="#5EEAD4" fill="#5EEAD4" />
+                    <Text style={[styles.outlineButtonText, { color: '#FFFFFF' }]}>Assistir 1ª aula</Text>
+                  </View>
+                </Action>
               </View>
-              <View style={styles.metaInfo}>
-                <Globe accessible={false} importantForAccessibility="no" size={13} color="#CBD5E1" />
-                <Text style={styles.detailsMetaText}>Português (Brasil)</Text>
-              </View>
-            </View>
+            )}
           </View>
         </View>
       </View>
 
       <View style={innerStyle}>
-        {!isWide && enrollmentCard}
-
         <View style={isWide ? styles.detailsColumns : undefined}>
           <View style={styles.detailsMainCol}>
-            {/* Learning Outcomes Card */}
-            <View style={styles.whatYouLearnBox}>
-              <Text accessibilityRole="header" style={[styles.sectionTitle, { marginTop: 0 }]}>
-                Competências desenvolvidas neste curso
-              </Text>
-              <View style={styles.outcomesGrid}>
-                {outcomes.map(item => (
-                  <View
-                    key={item}
-                    style={[styles.outcomeItem, { width: isWide ? '50%' : '100%' }]}
-                  >
-                    <Check accessible={false} importantForAccessibility="no" size={16} color={COLORS.primary} />
-                    <Text style={styles.outcomeText}>{item}</Text>
-                  </View>
-                ))}
-              </View>
-            </View>
-
-            {/* Modules & Lessons */}
-            <Text accessibilityRole="header" style={styles.sectionTitle}>
-              Programa de módulos e materiais
+            {/* Modules & Lessons FIRST — immediately visible without scrolling down */}
+            <Text accessibilityRole="header" style={[styles.sectionTitle, { marginTop: 0 }]}>
+              Módulos e aulas do curso
             </Text>
             <View style={styles.curriculumSummaryRow}>
               <Text style={styles.metaText}>
@@ -299,7 +331,7 @@ export function DetailsScreen({ course, onEnroll, enrolled, completed, onComplet
                                   color={COLORS.inkSoft}
                                 />
                               )}
-                              <View style={{ flex: 1 }}>
+                              <View style={{ flex: 1, minWidth: 0 }}>
                                 <Text style={[styles.lessonTitle, lesson.preview && styles.lessonTitlePreview]}>
                                   {lesson.title}
                                 </Text>
@@ -333,6 +365,26 @@ export function DetailsScreen({ course, onEnroll, enrolled, completed, onComplet
               })}
             </View>
 
+            {/* Learning Outcomes Card */}
+            <View style={styles.whatYouLearnBox}>
+              <Text accessibilityRole="header" style={[styles.sectionTitle, { marginTop: 0 }]}>
+                Competências desenvolvidas neste curso
+              </Text>
+              <View style={styles.outcomesGrid}>
+                {outcomes.map(item => (
+                  <View
+                    key={item}
+                    style={[styles.outcomeItem, { width: isWide ? '50%' : '100%' }]}
+                  >
+                    <Check accessible={false} importantForAccessibility="no" size={16} color={COLORS.primary} />
+                    <Text style={styles.outcomeText}>{item}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+
+            {!isWide && enrollmentCard}
+
             {/* About & Instructor */}
             <Text accessibilityRole="header" style={styles.sectionTitle}>
               Sobre a formação
@@ -359,7 +411,7 @@ export function DetailsScreen({ course, onEnroll, enrolled, completed, onComplet
         </View>
       </View>
 
-      {/* LearnHub Interactive Study Studio Modal */}
+      {/* LearnHub Interactive Study Studio Modal with Swipe-Back Support */}
       <Modal
         visible={Boolean(activeLesson)}
         animationType="slide"
@@ -368,166 +420,174 @@ export function DetailsScreen({ course, onEnroll, enrolled, completed, onComplet
       >
         {activeLesson && (
           <SafeAreaView style={[styles.safeArea, { backgroundColor: COLORS.ink }]}>
-            <View style={styles.classroomTopBar}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, paddingRight: 12 }}>
-                <View style={[styles.brandLogoBox, { width: 28, height: 28, borderRadius: 8 }]}>
-                  <GraduationCap accessible={false} importantForAccessibility="no" size={15} color="#FFF" />
+            <View style={[styles.classroomTopBar, { paddingHorizontal: 12, paddingVertical: 10, gap: 8 }]}>
+              <Action
+                style={[styles.headerButton, { backgroundColor: '#1E293B', borderColor: '#334155' }]}
+                onPress={closeLesson}
+                accessibilityLabel="Voltar ao curso"
+              >
+                <ArrowLeft accessible={false} importantForAccessibility="no" size={16} color="#FFF" />
+                <Text style={[styles.headerButtonText, { color: '#FFF' }]}>
+                  {isWide ? 'Voltar ao curso' : 'Voltar'}
+                </Text>
+              </Action>
+
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0, justifyContent: 'flex-end' }}>
+                <View style={[styles.brandLogoBox, { width: 26, height: 26, borderRadius: 7 }]}>
+                  <GraduationCap accessible={false} importantForAccessibility="no" size={14} color="#FFF" />
                 </View>
-                <Text style={{ color: '#FFF', fontWeight: '700', fontSize: 15 }} numberOfLines={1}>
+                <Text
+                  style={{ color: '#FFF', fontWeight: '700', fontSize: 14, flexShrink: 1 }}
+                  numberOfLines={1}
+                >
                   {course.title}
                 </Text>
-                {enrolled && (
+                {enrolled && isWide && (
                   <Text style={{ color: '#5EEAD4', fontSize: 12, fontWeight: '700' }}>
                     • {progressPct}% concluído
                   </Text>
                 )}
               </View>
-              <Action
-                style={[styles.headerButton, { backgroundColor: '#1E293B', borderColor: '#334155' }]}
-                onPress={closeLesson}
-                accessibilityLabel="Fechar ambiente de aula"
-              >
-                <X accessible={false} importantForAccessibility="no" size={16} color="#FFF" />
-                <Text style={[styles.headerButtonText, { color: '#FFF' }]}>Voltar ao curso</Text>
-              </Action>
             </View>
 
-            <View style={isWide ? styles.classroomBodyDesktop : { flex: 1, backgroundColor: COLORS.canvas }}>
-              <ScrollView style={styles.classroomMain}>
-                {activeLesson.lesson.type === 'video' ? (
-                  <View style={styles.videoStage}>
-                    <PlayCircle accessible={false} importantForAccessibility="no" size={54} color="#5EEAD4" />
-                    <Text accessibilityRole="header" style={styles.videoPlayerStatus}>
-                      {activeLesson.lesson.title}
-                    </Text>
-                    <Text style={styles.detailsMetaText}>
-                      {playing ? 'Reproduzindo aula demonstrativa...' : 'Reprodução pausada'} • {activeLesson.lesson.meta}
-                    </Text>
-
-                    <View style={styles.videoTimelineBar}>
-                      <View style={[styles.videoTimelineFill, { width: playing ? '46%' : '20%' }]} />
-                    </View>
-
-                    <Action
-                      style={[styles.primaryButton, { marginTop: 14 }]}
-                      onPress={() => setPlaying(current => !current)}
-                      accessibilityLabel={playing ? 'Pausar vídeo' : 'Reproduzir vídeo'}
-                    >
-                      {playing ? (
-                        <Pause accessible={false} importantForAccessibility="no" size={16} color="#FFF" />
-                      ) : (
-                        <Play accessible={false} importantForAccessibility="no" size={16} color="#FFF" />
-                      )}
-                      <Text style={styles.primaryButtonText}>
-                        {playing ? 'Pausar vídeo' : 'Reproduzir aula'}
+            <SwipeBackView enabled onBack={closeLesson}>
+              <View style={isWide ? styles.classroomBodyDesktop : { flex: 1, backgroundColor: COLORS.canvas }}>
+                <ScrollView style={styles.classroomMain}>
+                  {activeLesson.lesson.type === 'video' ? (
+                    <View style={styles.videoStage}>
+                      <PlayCircle accessible={false} importantForAccessibility="no" size={54} color="#5EEAD4" />
+                      <Text accessibilityRole="header" style={styles.videoPlayerStatus}>
+                        {activeLesson.lesson.title}
                       </Text>
-                    </Action>
-                  </View>
-                ) : (
-                  <View style={styles.pdfStage}>
-                    <View style={styles.pdfSheet}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 }}>
-                        <FileText accessible={false} importantForAccessibility="no" size={28} color={COLORS.primary} />
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.eyebrow}>Apostila digital em PDF</Text>
-                          <Text accessibilityRole="header" style={styles.courseTitle}>
-                            {activeLesson.lesson.fileName}
-                          </Text>
-                          <Text style={styles.metaText}>{activeLesson.lesson.meta}</Text>
-                        </View>
+                      <Text style={styles.detailsMetaText}>
+                        {playing ? 'Reproduzindo aula demonstrativa...' : 'Reprodução pausada'} • {activeLesson.lesson.meta}
+                      </Text>
+
+                      <View style={styles.videoTimelineBar}>
+                        <View style={[styles.videoTimelineFill, { width: playing ? '46%' : '20%' }]} />
                       </View>
-                      <Text style={[styles.description, { marginBottom: 0 }]}>
-                        {activeLesson.lesson.summary}
-                      </Text>
+
+                      <Action
+                        style={[styles.primaryButton, { marginTop: 14 }]}
+                        onPress={() => setPlaying(current => !current)}
+                        accessibilityLabel={playing ? 'Pausar vídeo' : 'Reproduzir vídeo'}
+                      >
+                        {playing ? (
+                          <Pause accessible={false} importantForAccessibility="no" size={16} color="#FFF" />
+                        ) : (
+                          <Play accessible={false} importantForAccessibility="no" size={16} color="#FFF" />
+                        )}
+                        <Text style={styles.primaryButtonText}>
+                          {playing ? 'Pausar vídeo' : 'Reproduzir aula'}
+                        </Text>
+                      </Action>
                     </View>
-                  </View>
-                )}
-
-                <View style={{ padding: 24, maxWidth: 820 }}>
-                  <Text accessibilityRole="header" style={[styles.sectionTitle, { marginTop: 0 }]}>
-                    Resumo da aula
-                  </Text>
-                  <Text style={styles.description}>{activeLesson.lesson.summary}</Text>
-
-                  <Text accessibilityRole="header" style={styles.sectionTitle}>
-                    Roteiro de estudo
-                  </Text>
-                  {activeLesson.lesson.highlights.map(item => (
-                    <View key={item} style={styles.moduleItem}>
-                      <Check accessible={false} importantForAccessibility="no" size={16} color={COLORS.primary} />
-                      <Text style={styles.moduleText}>{item}</Text>
+                  ) : (
+                    <View style={styles.pdfStage}>
+                      <View style={styles.pdfSheet}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+                          <FileText accessible={false} importantForAccessibility="no" size={28} color={COLORS.primary} />
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <Text style={styles.eyebrow}>Apostila digital em PDF</Text>
+                            <Text accessibilityRole="header" style={styles.courseTitle}>
+                              {activeLesson.lesson.fileName}
+                            </Text>
+                            <Text style={styles.metaText}>{activeLesson.lesson.meta}</Text>
+                          </View>
+                        </View>
+                        <Text style={[styles.description, { marginBottom: 0 }]}>
+                          {activeLesson.lesson.summary}
+                        </Text>
+                      </View>
                     </View>
-                  ))}
-
-                  {enrolled && !completed.includes(activeLesson.moduleIndex) && (
-                    <Action
-                      style={[styles.primaryButton, { marginTop: 16, alignSelf: 'flex-start' }]}
-                      onPress={() => onComplete(activeLesson.moduleIndex)}
-                      accessibilityLabel="Concluir este módulo"
-                    >
-                      <Text style={styles.primaryButtonText}>
-                        ✓ Concluir módulo {activeLesson.moduleIndex + 1}
-                      </Text>
-                    </Action>
                   )}
-                </View>
-              </ScrollView>
 
-              {isWide && (
-                <ScrollView style={styles.classroomSidebar}>
-                  <View style={{ padding: 16, borderBottomWidth: 1, borderBottomColor: COLORS.border }}>
-                    <Text style={{ fontWeight: '800', fontSize: 15, color: COLORS.ink }}>
-                      Roteiro do curso
+                  <View style={{ padding: 24, maxWidth: 820 }}>
+                    <Text accessibilityRole="header" style={[styles.sectionTitle, { marginTop: 0 }]}>
+                      Resumo da aula
                     </Text>
-                  </View>
-                  {course.modules.map((modTitle, modIdx) => {
-                    const modLessons = getModuleLessons(course, modIdx);
-                    const modDone = completed.includes(modIdx);
-                    return (
-                      <View key={modTitle} style={{ borderBottomWidth: 1, borderBottomColor: COLORS.border }}>
-                        <View style={{ padding: 12, backgroundColor: COLORS.canvas }}>
-                          <Text style={{ fontWeight: '700', fontSize: 13, color: COLORS.ink }}>
-                            Módulo {modIdx + 1}: {modTitle} {modDone ? '✓' : ''}
-                          </Text>
-                        </View>
-                        {modLessons.map(item => {
-                          const selected = item.id === activeLesson.lesson.id;
-                          return (
-                            <Action
-                              key={item.id}
-                              style={[
-                                { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 },
-                                selected && { backgroundColor: COLORS.primaryTint },
-                              ]}
-                              onPress={() => openLesson(item, modIdx)}
-                              accessibilityLabel={`Alternar para ${item.title}`}
-                            >
-                              {item.type === 'video' ? (
-                                <PlayCircle accessible={false} importantForAccessibility="no" size={15} color={COLORS.primary} />
-                              ) : (
-                                <FileText accessible={false} importantForAccessibility="no" size={15} color={COLORS.inkSoft} />
-                              )}
-                              <View style={{ flex: 1 }}>
-                                <Text
-                                  style={{
-                                    fontSize: 13,
-                                    color: selected ? COLORS.primary : COLORS.ink,
-                                    fontWeight: selected ? '800' : '500',
-                                  }}
-                                >
-                                  {item.title}
-                                </Text>
-                                <Text style={styles.metaText}>{item.meta}</Text>
-                              </View>
-                            </Action>
-                          );
-                        })}
+                    <Text style={styles.description}>{activeLesson.lesson.summary}</Text>
+
+                    <Text accessibilityRole="header" style={styles.sectionTitle}>
+                      Roteiro de estudo
+                    </Text>
+                    {activeLesson.lesson.highlights.map(item => (
+                      <View key={item} style={styles.moduleItem}>
+                        <Check accessible={false} importantForAccessibility="no" size={16} color={COLORS.primary} />
+                        <Text style={styles.moduleText}>{item}</Text>
                       </View>
-                    );
-                  })}
+                    ))}
+
+                    {enrolled && !completed.includes(activeLesson.moduleIndex) && (
+                      <Action
+                        style={[styles.primaryButton, { marginTop: 16, alignSelf: 'flex-start' }]}
+                        onPress={() => onComplete(activeLesson.moduleIndex)}
+                        accessibilityLabel="Concluir este módulo"
+                      >
+                        <Text style={styles.primaryButtonText}>
+                          ✓ Concluir módulo {activeLesson.moduleIndex + 1}
+                        </Text>
+                      </Action>
+                    )}
+                  </View>
                 </ScrollView>
-              )}
-            </View>
+
+                {isWide && (
+                  <ScrollView style={styles.classroomSidebar}>
+                    <View style={{ padding: 16, borderBottomWidth: 1, borderBottomColor: COLORS.border }}>
+                      <Text style={{ fontWeight: '800', fontSize: 15, color: COLORS.ink }}>
+                        Roteiro do curso
+                      </Text>
+                    </View>
+                    {course.modules.map((modTitle, modIdx) => {
+                      const modLessons = getModuleLessons(course, modIdx);
+                      const modDone = completed.includes(modIdx);
+                      return (
+                        <View key={modTitle} style={{ borderBottomWidth: 1, borderBottomColor: COLORS.border }}>
+                          <View style={{ padding: 12, backgroundColor: COLORS.canvas }}>
+                            <Text style={{ fontWeight: '700', fontSize: 13, color: COLORS.ink }}>
+                              Módulo {modIdx + 1}: {modTitle} {modDone ? '✓' : ''}
+                            </Text>
+                          </View>
+                          {modLessons.map(item => {
+                            const selected = item.id === activeLesson.lesson.id;
+                            return (
+                              <Action
+                                key={item.id}
+                                style={[
+                                  { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 },
+                                  selected && { backgroundColor: COLORS.primaryTint },
+                                ]}
+                                onPress={() => openLesson(item, modIdx)}
+                                accessibilityLabel={`Alternar para ${item.title}`}
+                              >
+                                {item.type === 'video' ? (
+                                  <PlayCircle accessible={false} importantForAccessibility="no" size={15} color={COLORS.primary} />
+                                ) : (
+                                  <FileText accessible={false} importantForAccessibility="no" size={15} color={COLORS.inkSoft} />
+                                )}
+                                <View style={{ flex: 1, minWidth: 0 }}>
+                                  <Text
+                                    style={{
+                                      fontSize: 13,
+                                      color: selected ? COLORS.primary : COLORS.ink,
+                                      fontWeight: selected ? '800' : '500',
+                                    }}
+                                  >
+                                    {item.title}
+                                  </Text>
+                                  <Text style={styles.metaText}>{item.meta}</Text>
+                                </View>
+                              </Action>
+                            );
+                          })}
+                        </View>
+                      );
+                    })}
+                  </ScrollView>
+                )}
+              </View>
+            </SwipeBackView>
           </SafeAreaView>
         )}
       </Modal>

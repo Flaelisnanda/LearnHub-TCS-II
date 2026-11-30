@@ -49,23 +49,27 @@ export function LoginScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.navbarOuter}>
-        <View style={styles.navbarInner}>
-          <View style={styles.brandButton}>
-            <View style={styles.brandLogoBox}>
-              <GraduationCap accessible={false} importantForAccessibility="no" size={18} color="#FFF" />
+        <View style={[styles.navbarInner, !isWide && { paddingHorizontal: 14, paddingVertical: 8, gap: 8 }]}>
+          <View style={[styles.brandButton, { flexShrink: 1, minWidth: 0 }]}>
+            <View style={[styles.brandLogoBox, !isWide && { width: 30, height: 30, borderRadius: 8 }]}>
+              <GraduationCap accessible={false} importantForAccessibility="no" size={isWide ? 18 : 16} color="#FFF" />
             </View>
-            <View>
-              <Text style={styles.brandWordmark}>LearnHub</Text>
-              <Text style={styles.brandTag}>Trilhas de Estudo</Text>
+            <View style={{ flexShrink: 1, minWidth: 0 }}>
+              <Text numberOfLines={1} style={[styles.brandWordmark, !isWide && { fontSize: 18 }]}>
+                LearnHub
+              </Text>
+              {width >= 420 && <Text numberOfLines={1} style={styles.brandTag}>Trilhas de Estudo</Text>}
             </View>
           </View>
           <Action
-            style={styles.outlineButton}
+            style={[styles.outlineButton, !isWide && { paddingHorizontal: 12, paddingVertical: 8, minHeight: 38 }]}
             disabled={busy}
             onPress={continueAsGuest}
             accessibilityLabel="Explorar catálogo como visitante"
           >
-            <Text style={styles.outlineButtonText}>Modo visitante</Text>
+            <Text style={[styles.outlineButtonText, !isWide && { fontSize: 13 }]}>
+              {width >= 400 ? 'Modo visitante' : 'Visitante'}
+            </Text>
           </Action>
         </View>
       </View>

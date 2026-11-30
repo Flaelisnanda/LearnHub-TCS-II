@@ -8,7 +8,8 @@ import { Action } from './Action.js';
 
 export function AppHeader({ activeTab, canGoBack, onBack, onNavigate }) {
   const { width } = useWindowDimensions();
-  const isDesktop = width >= 860;
+  const isDesktop = width >= 1024;
+  const isCompactMobile = width < 400;
   const { query, setQuery } = useFilters();
   const { enrolled } = useLearning();
 
@@ -21,8 +22,13 @@ export function AppHeader({ activeTab, canGoBack, onBack, onNavigate }) {
 
   return (
     <View style={styles.navbarOuter}>
-      <View style={styles.navbarInner}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      <View
+        style={[
+          styles.navbarInner,
+          !isDesktop && { paddingHorizontal: 12, paddingVertical: 8, gap: 8 },
+        ]}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: isCompactMobile ? 6 : 8, flexShrink: 1, minWidth: 0 }}>
           {canGoBack && (
             <Action
               style={styles.headerButton}
@@ -35,16 +41,21 @@ export function AppHeader({ activeTab, canGoBack, onBack, onNavigate }) {
           )}
 
           <Action
-            style={styles.brandButton}
+            style={[styles.brandButton, { flexShrink: 1, minWidth: 0 }]}
             onPress={() => onNavigate('home')}
             accessibilityLabel="LearnHub — Ir para o início"
           >
-            <View style={styles.brandLogoBox}>
-              <GraduationCap accessible={false} importantForAccessibility="no" size={18} color="#FFFFFF" />
+            <View style={[styles.brandLogoBox, !isDesktop && { width: 30, height: 30, borderRadius: 8 }]}>
+              <GraduationCap accessible={false} importantForAccessibility="no" size={isDesktop ? 18 : 16} color="#FFFFFF" />
             </View>
-            <View>
-              <Text style={styles.brandWordmark}>LearnHub</Text>
-              {isDesktop && <Text style={styles.brandTag}>Trilhas de Estudo</Text>}
+            <View style={{ flexShrink: 1, minWidth: 0 }}>
+              <Text
+                numberOfLines={1}
+                style={[styles.brandWordmark, !isDesktop && { fontSize: 17 }]}
+              >
+                LearnHub
+              </Text>
+              {isDesktop && <Text numberOfLines={1} style={styles.brandTag}>Trilhas de Estudo</Text>}
             </View>
           </Action>
         </View>
@@ -74,7 +85,7 @@ export function AppHeader({ activeTab, canGoBack, onBack, onNavigate }) {
           </View>
         )}
 
-        <View style={styles.headerActions}>
+        <View style={[styles.headerActions, !isDesktop && { gap: 6 }]}>
           {isDesktop && (
             <View style={styles.navLinksCluster}>
               <Action
@@ -134,7 +145,7 @@ export function AppHeader({ activeTab, canGoBack, onBack, onNavigate }) {
             accessibilityLabel="Abrir o perfil do aluno"
             accessibilityHint="Permite definir nome e foto usando a câmera ou a galeria"
           >
-            <ProfileAvatar size={34} label="Foto de perfil do aluno" />
+            <ProfileAvatar size={isDesktop ? 34 : 30} label="Foto de perfil do aluno" />
           </Action>
         </View>
       </View>
