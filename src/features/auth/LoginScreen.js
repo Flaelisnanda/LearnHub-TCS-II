@@ -25,6 +25,7 @@ export function LoginScreen() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [role, setRole] = useState('student'); // 'student' | 'instructor'
 
   const switchMode = nextMode => {
     setMode(nextMode);
@@ -35,7 +36,7 @@ export function LoginScreen() {
     const ok =
       mode === 'login'
         ? await login({ email, password })
-        : await register({ name, email, password });
+        : await register({ name, email, password, role });
     if (ok) {
       // Clear password from memory immediately after authentication
       setPassword('');
@@ -137,6 +138,30 @@ export function LoginScreen() {
 
               {mode === 'register' && (
                 <>
+                  <Text style={styles.fieldLabel}>Tipo de perfil</Text>
+                  <View style={[styles.authModeRow, { marginBottom: 14 }]}>
+                    <Action
+                      style={[styles.authModeTab, role === 'student' && styles.authModeTabActive]}
+                      accessibilityLabel="Perfil Estudante"
+                      accessibilityState={{ selected: role === 'student' }}
+                      onPress={() => setRole('student')}
+                    >
+                      <Text style={[styles.chipText, role === 'student' && styles.chipTextActive]}>
+                        Estudante
+                      </Text>
+                    </Action>
+                    <Action
+                      style={[styles.authModeTab, role === 'instructor' && styles.authModeTabActive]}
+                      accessibilityLabel="Perfil Professor"
+                      accessibilityState={{ selected: role === 'instructor' }}
+                      onPress={() => setRole('instructor')}
+                    >
+                      <Text style={[styles.chipText, role === 'instructor' && styles.chipTextActive]}>
+                        Professor (S3)
+                      </Text>
+                    </Action>
+                  </View>
+
                   <Text style={styles.fieldLabel}>Nome de exibição</Text>
                   <View style={styles.inputBox}>
                     <UserRound accessible={false} importantForAccessibility="no" size={16} color={COLORS.muted} />

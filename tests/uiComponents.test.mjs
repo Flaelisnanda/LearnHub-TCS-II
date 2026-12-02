@@ -27,6 +27,18 @@ registerHooks({
         shortCircuit: true,
       };
     }
+    if (specifier === 'react-native-safe-area-context') {
+      return {
+        url: 'data:text/javascript,export const SafeAreaView = ({ children }) => children;',
+        shortCircuit: true,
+      };
+    }
+    if (specifier === 'expo-secure-store') {
+      return {
+        url: 'data:text/javascript,export const isAvailableAsync = async () => false;',
+        shortCircuit: true,
+      };
+    }
     return nextResolve(specifier, context);
   },
   load(url, context, nextLoad) {
@@ -57,6 +69,7 @@ const { HelpScreen } = await import('../src/features/accessibility/HelpScreen.js
 const { SkeletonBootScreen, SkeletonCard } = await import('../src/shared/components/SkeletonCard.js');
 const { StatusBanner } = await import('../src/shared/components/StatusBanner.js');
 const { SwipeBackView } = await import('../src/shared/components/SwipeBackView.js');
+const { CertificateModal } = await import('../src/features/certificates/CertificateModal.js');
 
 const mockLearningValue = (overrides = {}) => ({
   busy: false,
@@ -170,4 +183,30 @@ test('SkeletonCard, SkeletonBootScreen and StatusBanner render accessible states
     React.createElement(SwipeBackView, { enabled: true, onBack: () => {} }, React.createElement('span', null, 'Conteudo')),
   );
   assert.match(swipeHtml, /Conteudo/);
+
+  const certHtml = renderToStaticMarkup(
+    React.createElement(
+      LearningContext.Provider,
+      { value: mockLearningValue() },
+      React.createElement(CertificateModal, {
+        visible: true,
+        onClose: () => {},
+        certificate: {
+          code: 'LH-2026-ABCDEF',
+          studentName: 'Ana Silva',
+          courseTitle: 'React Native & Expo na Prática',
+          duration: '18h',
+          modulesCount: 3,
+          instructorName: 'Prof. Jáderson',
+          issuedAt: '2026-11-30T12:00:00.000Z',
+          pdfUrl: '/api/media/file?key=certificates/LH-2026-ABCDEF.pdf',
+          s3Uri: 's3://learnhub-media/certificates/LH-2026-ABCDEF.pdf',
+          storageProvider: 'localstack-s3',
+        },
+      }),
+    ),
+  );
+  assert.match(certHtml, /CERTIFICADO DE CONCLUSÃO/);
+  assert.match(certHtml, /LH-2026-ABCDEF/);
+  assert.match(certHtml, /s3:\/\/learnhub-media\/certificates\/LH-2026-ABCDEF\.pdf/);
 });

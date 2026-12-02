@@ -3,7 +3,7 @@
 // only when the network is genuinely unreachable.
 import { getApiBaseUrl, resolveAppConfig } from '../../config/env.js';
 import { secureFetchJson } from '../../security/secureHttp.js';
-import { buildSessionRecord } from '../../security/tokenManager.js';
+import { buildSessionRecord, normalizeUserRole } from '../../security/tokenManager.js';
 
 export const MIN_PASSWORD_LENGTH = 6;
 
@@ -60,22 +60,24 @@ export async function loginWithBackend(
       throw error;
     }
     const fallbackName = cleanEmail.split('@')[0] || 'Aluno LearnHub';
+    const inferredRole = /^(prof|instrutor|docente)/i.test(cleanEmail) ? 'instructor' : 'student';
     return buildSessionRecord({
       token: null,
-      user: { id: `local:${cleanEmail}`, name: fallbackName, email: cleanEmail },
+      user: { id: `local:${cleanEmail}`, name: fallbackName, email: cleanEmail, role: inferredRole },
       mode: 'offline',
     });
   }
 }
 
 export async function registerWithBackend(
-  { name, email, password },
+  { name, email, password, role = 'student' },
   fetchImpl = fetch,
   envSource = process.env,
 ) {
   const cleanName = String(name ?? '').trim();
   const cleanEmail = String(email ?? '').trim().toLowerCase();
   const cleanPassword = String(password ?? '');
+  const cleanRole = normalizeUserRole(role);
 
   if (cleanName.length < 2) {
     throw new Error('Informe seu nome (mínimo 2 caracteres).');
@@ -91,7 +93,7 @@ export async function registerWithBackend(
   try {
     const payload = await secureFetchJson(`${getApiBaseUrl(envSource)}/auth/register`, {
       method: 'POST',
-      body: { name: cleanName, email: cleanEmail, password: cleanPassword },
+      body: { name: cleanName, email: cleanEmail, password: cleanPassword, role: cleanRole },
       allowLocalHttp: true,
       timeoutMs: resolveAppConfig(envSource).httpTimeoutMs,
       fetchImpl,
@@ -109,7 +111,7 @@ export async function registerWithBackend(
     }
     return buildSessionRecord({
       token: null,
-      user: { id: `local:${cleanEmail}`, name: cleanName, email: cleanEmail },
+      user: { id: `local:${cleanEmail}`, name: cleanName, email: cleanEmail, role: cleanRole },
       mode: 'offline',
     });
   }

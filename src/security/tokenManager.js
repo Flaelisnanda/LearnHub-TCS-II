@@ -57,14 +57,24 @@ export function maskToken(token) {
   return `${token.slice(0, 4)}...${token.slice(-4)}`;
 }
 
+export const USER_ROLES = {
+  STUDENT: 'student',
+  INSTRUCTOR: 'instructor',
+};
+
+export function normalizeUserRole(role) {
+  return role === USER_ROLES.INSTRUCTOR ? USER_ROLES.INSTRUCTOR : USER_ROLES.STUDENT;
+}
+
 export function sanitizeUserRecord(user) {
   if (!user || typeof user !== 'object') return null;
   const id = String(user.id ?? '').trim();
   const name = String(user.name ?? '').trim().slice(0, 60);
   const email = String(user.email ?? '').trim().toLowerCase().slice(0, 120);
+  const role = normalizeUserRole(user.role);
   if (!id) return null;
   // Explicitly strip password/passwordHash/token if accidentally present
-  return { id, name: name || 'Aluno LearnHub', email };
+  return { id, name: name || 'Aluno LearnHub', email, role };
 }
 
 export function buildSessionRecord({ token = null, user, mode = 'backend', expiresAt = null, now = Date.now() }) {

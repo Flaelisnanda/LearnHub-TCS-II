@@ -1,6 +1,7 @@
 import React from 'react';
 import { Text, TextInput, View, useWindowDimensions } from 'react-native';
-import { ArrowLeft, GraduationCap, HelpCircle, Search, X } from 'lucide-react-native';
+import { ArrowLeft, CloudUpload, GraduationCap, HelpCircle, Search, X } from 'lucide-react-native';
+import { useAuth } from '../../features/auth/AuthProvider.js';
 import { useFilters, useLearning } from '../../features/learning/LearningProvider.js';
 import { ProfileAvatar } from '../../features/profile/ProfileAvatar.js';
 import { COLORS, styles } from '../theme/styles.js';
@@ -12,6 +13,8 @@ export function AppHeader({ activeTab, canGoBack, onBack, onNavigate }) {
   const isCompactMobile = width < 400;
   const { query, setQuery } = useFilters();
   const { enrolled } = useLearning();
+  const auth = useAuth();
+  const isInstructor = auth?.user?.role === 'instructor';
 
   const handleQueryChange = text => {
     setQuery(text);
@@ -125,7 +128,36 @@ export function AppHeader({ activeTab, canGoBack, onBack, onNavigate }) {
                   Planos
                 </Text>
               </Action>
+
+              {isInstructor && (
+                <Action
+                  style={[styles.navLink, activeTab === 'instructor' && styles.navLinkActive]}
+                  onPress={() => onNavigate('instructor')}
+                  accessibilityLabel="Painel do Professor"
+                  accessibilityState={{ selected: activeTab === 'instructor' }}
+                >
+                  <CloudUpload
+                    accessible={false}
+                    importantForAccessibility="no"
+                    size={15}
+                    color={activeTab === 'instructor' ? COLORS.primary : COLORS.inkSoft}
+                  />
+                  <Text style={[styles.navLinkText, activeTab === 'instructor' && styles.navLinkTextActive]}>
+                    Docente (S3)
+                  </Text>
+                </Action>
+              )}
             </View>
+          )}
+
+          {!isDesktop && isInstructor && activeTab !== 'instructor' && (
+            <Action
+              style={styles.headerButton}
+              onPress={() => onNavigate('instructor')}
+              accessibilityLabel="Abrir Painel do Professor e Upload S3"
+            >
+              <CloudUpload accessible={false} importantForAccessibility="no" size={17} color={COLORS.primary} />
+            </Action>
           )}
 
           {activeTab !== 'help' && (

@@ -12,14 +12,15 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { NavigationContainer, useIsFocused } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { BookOpen, Compass, CreditCard, TrendingUp, UserRound } from 'lucide-react-native';
+import { BookOpen, CloudUpload, Compass, CreditCard, TrendingUp, UserRound } from 'lucide-react-native';
 import { HelpScreen } from './src/features/accessibility/HelpScreen.js';
 import { announce, triggerHaptic } from './src/features/accessibility/accessibility.js';
 import { AuthProvider, useAuth } from './src/features/auth/AuthProvider.js';
 import { LoginScreen } from './src/features/auth/LoginScreen.js';
 import { DetailsScreen } from './src/features/catalog/DetailsScreen.js';
 import { HomeScreen } from './src/features/catalog/HomeScreen.js';
-import { courses } from './src/features/catalog/catalogData.js';
+import { courses as defaultCourses } from './src/features/catalog/catalogData.js';
+import { InstructorScreen } from './src/features/instructor/InstructorScreen.js';
 import { LearningProvider, useLearning } from './src/features/learning/LearningProvider.js';
 import { ProgressScreen } from './src/features/learning/ProgressScreen.js';
 import { PlansScreen } from './src/features/plans/PlansScreen.js';
@@ -49,6 +50,7 @@ const linking = {
       details: 'curso/:courseId',
       progress: 'progresso',
       plans: 'planos',
+      instructor: 'professor',
       profile: 'perfil',
       help: 'ajuda',
     },
@@ -116,7 +118,7 @@ function AppShell() {
           animation: 'slide_from_right',
         }}
       >
-        {['home', 'details', 'progress', 'plans', 'profile', 'help'].map(name => (
+        {['home', 'details', 'progress', 'plans', 'instructor', 'profile', 'help'].map(name => (
           <Stack.Screen key={name} name={name} component={LearningScreen} />
         ))}
       </Stack.Navigator>
@@ -127,7 +129,10 @@ function AppShell() {
 function LearningScreen({ route, navigation }) {
   const { width } = useWindowDimensions();
   const isDesktop = width >= 1024;
+  const { user } = useAuth();
+  const isInstructor = user?.role === 'instructor';
   const {
+    courses: catalogCourses,
     enrolled,
     completed,
     planId,
@@ -140,13 +145,25 @@ function LearningScreen({ route, navigation }) {
     selectPlan,
     clearNotice,
   } = useLearning();
+  const activeCourses = catalogCourses?.length ? catalogCourses : defaultCourses;
   const activeTab = route.name;
-  const courseId = route.params?.courseId ?? courses[0].id;
-  const selectedCourse = courses.find(course => String(course.id) === String(courseId)) || courses[0];
+  const courseId = route.params?.courseId ?? activeCourses[0].id;
+  const selectedCourse =
+    activeCourses.find(course => String(course.id) === String(courseId)) || activeCourses[0];
   const [message, setMessage] = useState(route.params?.confirmation || '');
   const isFocused = useIsFocused();
   const heading = useRef(null);
   const scroll = useRef(null);
+
+  const visibleTabs = isInstructor
+    ? [
+        { key: 'home', label: 'Catálogo', icon: Compass },
+        { key: 'details', label: 'Curso', icon: BookOpen },
+        { key: 'progress', label: 'Jornada', icon: TrendingUp },
+        { key: 'instructor', label: 'Docente', icon: CloudUpload },
+        { key: 'profile', label: 'Conta', icon: UserRound },
+      ]
+    : tabs;
 
   const title =
     activeTab === 'help'
@@ -157,9 +174,11 @@ function LearningScreen({ route, navigation }) {
           ? 'Minha jornada de estudos'
           : activeTab === 'plans'
             ? 'Planos de estudo'
-            : activeTab === 'profile'
-              ? 'Perfil do estudante'
-              : 'Catálogo de cursos';
+            : activeTab === 'instructor'
+              ? 'Painel do Professor (S3)'
+              : activeTab === 'profile'
+                ? 'Perfil do estudante'
+                : 'Catálogo de cursos';
 
   const navigate = (tab, nextCourseId = courseId, confirmation, { push = false } = {}) => {
     if (tab === activeTab && String(nextCourseId) === String(courseId)) return;
@@ -330,7 +349,16 @@ function LearningScreen({ route, navigation }) {
                   }}
                 />
               )}
-              {activeTab === 'profile' && <ProfileScreen onAnnounce={notify} onExplore={() => navigate('home')} />}
+              {activeTab === 'instructor' && (
+                <InstructorScreen onOpenCourse={id => navigate('details', id, undefined, { push: true })} />
+              )}
+              {activeTab === 'profile' && (
+                <ProfileScreen
+                  onAnnounce={notify}
+                  onExplore={() => navigate('home')}
+                  onOpenInstructor={() => navigate('instructor')}
+                />
+              )}
             </View>
 
             <AppFooter onNavigate={navigate} />
@@ -339,7 +367,7 @@ function LearningScreen({ route, navigation }) {
 
         {!isDesktop && (
           <View style={styles.tabBar}>
-            {tabs.map(tab => {
+            {visibleTabs.map(tab => {
               const Icon = tab.icon;
               const selected = activeTab === tab.key;
               return (

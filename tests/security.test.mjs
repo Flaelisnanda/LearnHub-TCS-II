@@ -112,8 +112,16 @@ test('tokenManager validates tokens, masks previews, strips sensitive fields and
     email: 'MARIA@TEST.COM',
     passwordHash: 'should-not-survive',
   });
-  assert.deepEqual(clean, { id: 'u1', name: 'Maria', email: 'maria@test.com' });
+  assert.deepEqual(clean, { id: 'u1', name: 'Maria', email: 'maria@test.com', role: 'student' });
   assert.equal('passwordHash' in clean, false);
+
+  const cleanInstructor = sanitizeUserRecord({
+    id: 'u2',
+    name: 'Prof. Carlos',
+    email: 'carlos@learnhub.com',
+    role: 'instructor',
+  });
+  assert.equal(cleanInstructor.role, 'instructor');
 
   assert.throws(() => buildSessionRecord({ token: 'bad', user: clean }), /Formato de token/);
   assert.throws(() => buildSessionRecord({ token: null, user: null }), /usuário inválidos/);

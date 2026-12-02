@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Image, Modal, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { Image, Linking, Modal, Platform, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   ArrowLeft,
@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronUp,
   Clock3,
+  Download,
   FileText,
   Globe,
   GraduationCap,
@@ -21,7 +22,12 @@ import {
 import { Action } from '../../shared/components/Action.js';
 import { SwipeBackView } from '../../shared/components/SwipeBackView.js';
 import { COLORS, styles } from '../../shared/theme/styles.js';
-import { announce } from '../accessibility/accessibility.js';
+import { announce, triggerHaptic } from '../accessibility/accessibility.js';
+import { useAuth } from '../auth/AuthProvider.js';
+import { CertificateModal } from '../certificates/CertificateModal.js';
+import { issueCourseCertificate } from '../certificates/certificateApi.js';
+import { resolveBackendMediaUrl } from '../instructor/instructorApi.js';
+import { useLearning } from '../learning/LearningProvider.js';
 import { getModuleLessons } from './catalogData.js';
 
 export function DetailsScreen({ course, onEnroll, enrolled, completed, onComplete }) {
@@ -29,14 +35,18 @@ export function DetailsScreen({ course, onEnroll, enrolled, completed, onComplet
   const isWide = width >= 940;
   const innerStyle = width >= 860 ? styles.pageInner : styles.pageInnerMobile;
 
+  const { user } = useAuth();
+  const { profile } = useLearning();
   const [openSections, setOpenSections] = useState([0]);
   const [activeLesson, setActiveLesson] = useState(null); // { lesson, moduleIndex }
   const [playing, setPlaying] = useState(false);
+  const [activeCertificate, setActiveCertificate] = useState(null);
 
   useEffect(() => {
     setOpenSections([0]);
     setActiveLesson(null);
     setPlaying(false);
+    setActiveCertificate(null);
   }, [course.id]);
 
   const allExpanded = openSections.length === course.modules.length;
@@ -73,6 +83,38 @@ export function DetailsScreen({ course, onEnroll, enrolled, completed, onComplet
   const closeLesson = () => {
     setPlaying(false);
     setActiveLesson(null);
+  };
+
+  const handleOpenCertificate = async () => {
+    try {
+      const cert = await issueCourseCertificate({
+        course,
+        completedModules: completed,
+        studentName: profile.displayName?.trim() || user?.name || 'Aluno LearnHub',
+        userId: user?.id || 'guest',
+      });
+      triggerHaptic('success');
+      setActiveCertificate(cert);
+      announce(`Certificado de conclusão de ${course.title} emitido.`);
+    } catch (error) {
+      triggerHaptic('error');
+      announce(error.message || 'Conclua todos os módulos para emitir o certificado.');
+    }
+  };
+
+  const handleDownloadLessonPdf = async lesson => {
+    const url = resolveBackendMediaUrl(lesson?.pdfUrl);
+    if (!url) return;
+    triggerHaptic('success');
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.open(url, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    try {
+      await Linking.openURL(url);
+    } catch {
+      announce('Não foi possível abrir o PDF.');
+    }
   };
 
   const enrollmentCard = (
@@ -125,6 +167,17 @@ export function DetailsScreen({ course, onEnroll, enrolled, completed, onComplet
         >
           <Text style={styles.outlineButtonText}>Explorar materiais (Vídeo + PDF)</Text>
         </Action>
+
+        {enrolled && progressPct === 100 && (
+          <Action
+            style={[styles.primaryButton, { marginTop: 10, backgroundColor: COLORS.ink }]}
+            onPress={handleOpenCertificate}
+            accessibilityLabel={`Emitir certificado de 100% do curso ${course.title}`}
+          >
+            <Award accessible={false} importantForAccessibility="no" size={16} color="#5EEAD4" />
+            <Text style={styles.primaryButtonText}>Emitir Certificado (100%)</Text>
+          </Action>
+        )}
 
         <Text style={styles.includesTitle}>Recursos incluídos na trilha:</Text>
         <View style={styles.includesRow}>
@@ -245,6 +298,16 @@ export function DetailsScreen({ course, onEnroll, enrolled, completed, onComplet
                     <Text style={[styles.outlineButtonText, { color: '#FFFFFF' }]}>Assistir 1ª aula</Text>
                   </View>
                 </Action>
+                {enrolled && progressPct === 100 && (
+                  <Action
+                    style={[styles.primaryButton, { width: '100%', backgroundColor: '#134E4A', borderWidth: 1, borderColor: '#5EEAD4' }]}
+                    onPress={handleOpenCertificate}
+                    accessibilityLabel={`Emitir certificado de ${course.title}`}
+                  >
+                    <Award accessible={false} importantForAccessibility="no" size={16} color="#5EEAD4" />
+                    <Text style={styles.primaryButtonText}>Ver Certificado de Conclusão (100%)</Text>
+                  </Action>
+                )}
               </View>
             )}
           </View>
@@ -488,16 +551,27 @@ export function DetailsScreen({ course, onEnroll, enrolled, completed, onComplet
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 }}>
                           <FileText accessible={false} importantForAccessibility="no" size={28} color={COLORS.primary} />
                           <View style={{ flex: 1, minWidth: 0 }}>
-                            <Text style={styles.eyebrow}>Apostila digital em PDF</Text>
+                            <Text style={styles.eyebrow}>Apostila digital em PDF (S3 Storage)</Text>
                             <Text accessibilityRole="header" style={styles.courseTitle}>
                               {activeLesson.lesson.fileName}
                             </Text>
-                            <Text style={styles.metaText}>{activeLesson.lesson.meta}</Text>
+                            <Text style={styles.metaText}>
+                              {activeLesson.lesson.meta}
+                              {activeLesson.lesson.s3Uri ? ` • ${activeLesson.lesson.s3Uri}` : ''}
+                            </Text>
                           </View>
                         </View>
-                        <Text style={[styles.description, { marginBottom: 0 }]}>
+                        <Text style={[styles.description, { marginBottom: 14 }]}>
                           {activeLesson.lesson.summary}
                         </Text>
+                        <Action
+                          style={[styles.primaryButton, { alignSelf: 'flex-start' }]}
+                          onPress={() => handleDownloadLessonPdf(activeLesson.lesson)}
+                          accessibilityLabel="Abrir ou baixar PDF da aula armazenado no S3"
+                        >
+                          <Download accessible={false} importantForAccessibility="no" size={15} color="#FFF" />
+                          <Text style={styles.primaryButtonText}>Abrir PDF Completo (S3)</Text>
+                        </Action>
                       </View>
                     </View>
                   )}
@@ -591,6 +665,12 @@ export function DetailsScreen({ course, onEnroll, enrolled, completed, onComplet
           </SafeAreaView>
         )}
       </Modal>
+
+      <CertificateModal
+        visible={Boolean(activeCertificate)}
+        certificate={activeCertificate}
+        onClose={() => setActiveCertificate(null)}
+      />
     </View>
   );
 }

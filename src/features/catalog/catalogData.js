@@ -269,17 +269,45 @@ export const plans = [
   },
 ];
 
+let runtimeCatalogCourses = [...courses];
+
+export function getCatalogCourses() {
+  return runtimeCatalogCourses;
+}
+
+export function setCatalogCourses(nextCourses) {
+  if (!Array.isArray(nextCourses) || !nextCourses.length) {
+    runtimeCatalogCourses = [...courses];
+    return runtimeCatalogCourses;
+  }
+  const byId = new Map();
+  for (const item of [...courses, ...nextCourses]) {
+    if (item && item.id !== undefined) {
+      byId.set(item.id, item);
+    }
+  }
+  runtimeCatalogCourses = Array.from(byId.values());
+  return runtimeCatalogCourses;
+}
+
 export function getModuleLessons(course, moduleIndex) {
   const moduleName = course.modules[moduleIndex] || `Módulo ${moduleIndex + 1}`;
   const slug = moduleName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const custom = course.customMedia?.[moduleIndex] || {};
+
   return [
     {
       id: `${course.id}-${moduleIndex}-video`,
       type: 'video',
-      title: `${moduleIndex + 1}.1 — Aula em vídeo: ${moduleName}`,
-      meta: `${12 + moduleIndex * 4}:30`,
+      title: custom.videoTitle || `${moduleIndex + 1}.1 — Aula em vídeo: ${moduleName}`,
+      meta: custom.videoMeta || `${12 + moduleIndex * 4}:30`,
       preview: moduleIndex === 0,
-      summary: `Nesta aula prática de "${course.title}", ${course.author} apresenta os fundamentos e demonstra passo a passo como aplicar ${moduleName} em um projeto real.`,
+      videoUrl: custom.videoUrl || null,
+      storageProvider: custom.videoProvider || null,
+      s3Uri: custom.videoS3Uri || null,
+      summary:
+        custom.videoSummary ||
+        `Nesta aula prática de "${course.title}", ${course.author} apresenta os fundamentos e demonstra passo a passo como aplicar ${moduleName} em um projeto real.`,
       highlights: [
         `Conceitos essenciais e arquitetura de ${moduleName}`,
         'Implementação prática comentada linha a linha',
@@ -289,11 +317,16 @@ export function getModuleLessons(course, moduleIndex) {
     {
       id: `${course.id}-${moduleIndex}-pdf`,
       type: 'pdf',
-      title: `${moduleIndex + 1}.2 — Apostila e guia rápido: ${moduleName}`,
-      fileName: `learnhub-${slug || 'modulo'}-guia.pdf`,
-      meta: `${8 + moduleIndex * 2} páginas • PDF`,
+      title: custom.pdfTitle || `${moduleIndex + 1}.2 — Apostila e guia rápido: ${moduleName}`,
+      fileName: custom.pdfFileName || `learnhub-${slug || 'modulo'}-guia.pdf`,
+      meta: custom.pdfMeta || `${8 + moduleIndex * 2} páginas • PDF`,
       preview: false,
-      summary: `Apostila complementar em PDF com resumo visual, trechos de código comentados e lista de exercícios práticos sobre ${moduleName}.`,
+      pdfUrl: custom.pdfUrl || `/media/handout/${course.id}/${moduleIndex}`,
+      storageProvider: custom.pdfProvider || null,
+      s3Uri: custom.pdfS3Uri || null,
+      summary:
+        custom.pdfSummary ||
+        `Apostila complementar em PDF com resumo visual, trechos de código comentados e lista de exercícios práticos sobre ${moduleName}.`,
       highlights: [
         `Resumo esquemático de ${moduleName} para consulta rápida`,
         'Checklist de revisão antes de avançar para o próximo módulo',

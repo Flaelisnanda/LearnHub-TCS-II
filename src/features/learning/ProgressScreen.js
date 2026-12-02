@@ -1,9 +1,12 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Image, Text, View, useWindowDimensions } from 'react-native';
-import { Share2, Trash2 } from 'lucide-react-native';
+import { Award, Share2, Trash2 } from 'lucide-react-native';
 import { Action } from '../../shared/components/Action.js';
 import { COLORS, styles } from '../../shared/theme/styles.js';
-import { courses } from '../catalog/catalogData.js';
+import { announce, triggerHaptic } from '../accessibility/accessibility.js';
+import { useAuth } from '../auth/AuthProvider.js';
+import { CertificateModal } from '../certificates/CertificateModal.js';
+import { issueCourseCertificate } from '../certificates/certificateApi.js';
 import { ProfileAvatar } from '../profile/ProfileAvatar.js';
 import { useLearning } from './LearningProvider.js';
 import { DEVICE_STATUS } from './learningReducer.js';
@@ -15,9 +18,36 @@ export function ProgressScreen({ enrolled, onOpenCourse, onExplore, onRemove, on
   const cols = width >= 1040 ? 3 : width >= 640 ? 2 : 1;
   const cellWidth = `${100 / cols}%`;
 
-  const { profile, averageProgress: average, percentageOf: percentage, device, shareMyProgress } = useLearning();
+  const { user } = useAuth();
+  const {
+    courses,
+    completed,
+    profile,
+    averageProgress: average,
+    percentageOf: percentage,
+    device,
+    shareMyProgress,
+  } = useLearning();
+  const [activeCertificate, setActiveCertificate] = useState(null);
   const learning = courses.filter(course => enrolled.includes(course.id));
   const shareState = device.share;
+
+  const openCertificateForCourse = async course => {
+    try {
+      const cert = await issueCourseCertificate({
+        course,
+        completedModules: completed[course.id] || [],
+        studentName: profile.displayName?.trim() || user?.name || 'Aluno LearnHub',
+        userId: user?.id || 'guest',
+      });
+      triggerHaptic('success');
+      setActiveCertificate(cert);
+      announce(`Certificado do curso ${course.title} emitido com código ${cert.code}.`);
+    } catch (error) {
+      triggerHaptic('error');
+      announce(error.message || 'Não foi possível emitir o certificado.');
+    }
+  };
 
   return (
     <View>
@@ -135,13 +165,23 @@ export function ProgressScreen({ enrolled, onOpenCourse, onExplore, onRemove, on
                       </View>
 
                       <View style={{ gap: 8, marginTop: 14 }}>
+                        {pct === 100 && (
+                          <Action
+                            style={[styles.primaryButton, { backgroundColor: COLORS.ink }]}
+                            onPress={() => openCertificateForCourse(course)}
+                            accessibilityLabel={`Emitir certificado de conclusão de ${course.title}`}
+                          >
+                            <Award accessible={false} importantForAccessibility="no" size={16} color="#5EEAD4" />
+                            <Text style={styles.primaryButtonText}>Emitir Certificado (100%)</Text>
+                          </Action>
+                        )}
                         <Action
                           style={styles.primaryButton}
                           onPress={() => onOpenCourse(course.id)}
                           accessibilityLabel={`Abrir módulos de ${course.title}`}
                         >
                           <Text style={styles.primaryButtonText}>
-                            {pct === 0 ? 'Iniciar módulos' : 'Continuar módulos'}
+                            {pct === 0 ? 'Iniciar módulos' : pct === 100 ? 'Revisar módulos' : 'Continuar módulos'}
                           </Text>
                         </Action>
                         <Action
@@ -163,6 +203,12 @@ export function ProgressScreen({ enrolled, onOpenCourse, onExplore, onRemove, on
           </View>
         )}
       </View>
+
+      <CertificateModal
+        visible={Boolean(activeCertificate)}
+        certificate={activeCertificate}
+        onClose={() => setActiveCertificate(null)}
+      />
     </View>
   );
 }

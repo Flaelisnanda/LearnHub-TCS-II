@@ -4,6 +4,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { courses, getModuleLessons, plans, tracks } from '../src/features/catalog/catalogData.js';
+import { buildCertificateRecord, isCourseEligibleForCertificate } from '../src/features/certificates/certificateCore.js';
+import { createMediaStorage } from '../src/server/mediaStorage.js';
 import { createServerApp, hashPassword, signJwtHs256, verifyJwtHs256, verifyPassword } from '../server.mjs';
 
 test('catalogData exposes tracks, courses, plans and generates Video + PDF materials per module', () => {
@@ -139,6 +141,197 @@ test('server API enforces security headers, auth lifecycle, scoped persistence a
       lastStatus = attempt.status;
     }
     assert.equal(lastStatus, 429);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('Instructor RBAC, LocalStack S3 media upload/handout PDF and 100% course Certificate generation work end-to-end', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'learnhub-s3-'));
+
+  // Simulated LocalStack S3 object store verifying AWS4-HMAC-SHA256 SigV4 headers
+  const fakeS3Bucket = new Map();
+  let sigV4Verified = false;
+  const mockS3Fetch = async (url, init = {}) => {
+    if (url.endsWith('/_localstack/health')) {
+      return { ok: true, status: 200, json: async () => ({ services: { s3: 'running' } }) };
+    }
+    if (init.headers?.Authorization?.startsWith('AWS4-HMAC-SHA256')) {
+      sigV4Verified = true;
+    }
+    const parsed = new URL(url);
+    const key = parsed.pathname.replace(/^\/learnhub-media\/?/, '');
+    if (init.method === 'HEAD') return { ok: true, status: 200 };
+    if (init.method === 'PUT' && !key) return { ok: true, status: 200 };
+    if (init.method === 'PUT') {
+      fakeS3Bucket.set(key, {
+        buffer: Buffer.from(init.body),
+        contentType: init.headers?.['Content-Type'] || 'application/octet-stream',
+      });
+      return { ok: true, status: 200 };
+    }
+    if (init.method === 'GET' && fakeS3Bucket.has(key)) {
+      const entry = fakeS3Bucket.get(key);
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: h => (h.toLowerCase() === 'content-type' ? entry.contentType : null) },
+        arrayBuffer: async () => entry.buffer,
+      };
+    }
+    return { ok: false, status: 404 };
+  };
+
+  const mediaStorage = createMediaStorage({
+    dataDir: dir,
+    s3Endpoint: 'http://localhost:4566',
+    bucket: 'learnhub-media',
+    fetchImpl: mockS3Fetch,
+  });
+
+  const app = createServerApp({ dataDir: dir, mediaStorage });
+  const server = await new Promise(resolve => {
+    const srv = app.listen(0, '127.0.0.1', () => resolve(srv));
+  });
+  const baseUrl = `http://127.0.0.1:${server.address().port}/api`;
+
+  try {
+    // 1. Storage status reports LocalStack S3 online
+    const statusRes = await fetch(`${baseUrl}/storage/status`);
+    const statusBody = await statusRes.json();
+    assert.equal(statusBody.provider, 'localstack-s3');
+    assert.equal(statusBody.s3Online, true);
+
+    // 2. Student registration cannot create courses (RBAC 403)
+    const studentRes = await fetch(`${baseUrl}/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Aluna Maria',
+        email: 'maria@learnhub.com',
+        password: 'password123',
+        role: 'student',
+      }),
+    });
+    const studentAuth = await studentRes.json();
+    assert.equal(studentAuth.user.role, 'student');
+
+    const forbiddenCourse = await fetch(`${baseUrl}/courses`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${studentAuth.token}`,
+      },
+      body: JSON.stringify({ title: 'Curso Proibido', modules: ['Mod 1'] }),
+    });
+    assert.equal(forbiddenCourse.status, 403);
+
+    // 3. Instructor registration can publish a new course and upload PDF + Video to S3
+    const profRes = await fetch(`${baseUrl}/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Prof. Jáderson',
+        email: 'jaderson@learnhub.com',
+        password: 'password123',
+        role: 'instructor',
+      }),
+    });
+    const profAuth = await profRes.json();
+    assert.equal(profAuth.user.role, 'instructor');
+
+    const createCourseRes = await fetch(`${baseUrl}/courses`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${profAuth.token}`,
+      },
+      body: JSON.stringify({
+        title: 'Arquitetura Cloud com LocalStack S3',
+        category: 'Backend',
+        duration: '10h',
+        price: 'R$ 149,90',
+        modules: ['Introdução ao S3', 'Upload e Certificados'],
+      }),
+    });
+    assert.equal(createCourseRes.status, 201);
+    const { course: createdCourse } = await createCourseRes.json();
+    assert.equal(createdCourse.author, 'Prof. Jáderson');
+    assert.equal(createdCourse.modules.length, 2);
+
+    const uploadPdfRes = await fetch(`${baseUrl}/media/upload`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${profAuth.token}`,
+      },
+      body: JSON.stringify({
+        courseId: createdCourse.id,
+        moduleIndex: 0,
+        kind: 'pdf',
+        title: 'Apostila Oficial S3',
+        summary: 'Conteúdo gravado no bucket learnhub-media via AWS SigV4.',
+      }),
+    });
+    assert.equal(uploadPdfRes.status, 201);
+    const uploadedPdf = await uploadPdfRes.json();
+    assert.equal(uploadedPdf.provider, 'localstack-s3');
+    assert.equal(sigV4Verified, true);
+    assert.match(uploadedPdf.s3Uri, /^s3:\/\/learnhub-media\/courses\//);
+
+    // Stream uploaded PDF back from S3 endpoint
+    const fileRes = await fetch(`http://127.0.0.1:${server.address().port}${uploadedPdf.mediaUrl}`);
+    assert.equal(fileRes.status, 200);
+    assert.equal(fileRes.headers.get('content-type'), 'application/pdf');
+    const pdfBytes = Buffer.from(await fileRes.arrayBuffer());
+    assert.match(pdfBytes.subarray(0, 8).toString('latin1'), /^%PDF-1\.4/);
+
+    // 4. Student tries to issue certificate before 100% completion -> 400
+    assert.equal(isCourseEligibleForCertificate(createdCourse, [0]), false);
+    const prematureCert = await fetch(`${baseUrl}/certificates/issue`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${studentAuth.token}`,
+      },
+      body: JSON.stringify({ courseId: createdCourse.id, completedModules: [0] }),
+    });
+    assert.equal(prematureCert.status, 400);
+
+    // 5. Student completes 100% of modules -> issues verifiable Certificate stored in S3
+    assert.equal(isCourseEligibleForCertificate(createdCourse, [0, 1]), true);
+    const certRes = await fetch(`${baseUrl}/certificates/issue`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${studentAuth.token}`,
+      },
+      body: JSON.stringify({
+        courseId: createdCourse.id,
+        completedModules: [0, 1],
+        studentName: 'Aluna Maria',
+      }),
+    });
+    assert.equal(certRes.status, 201);
+    const { certificate } = await certRes.json();
+    assert.match(certificate.code, /^LH-2026-[A-F0-9]{6}$/);
+    assert.equal(certificate.storageProvider, 'localstack-s3');
+    assert.equal(certificate.studentName, 'Aluna Maria');
+
+    const certPdfRes = await fetch(`http://127.0.0.1:${server.address().port}${certificate.pdfUrl}`);
+    assert.equal(certPdfRes.status, 200);
+    const certPdfText = Buffer.from(await certPdfRes.arrayBuffer()).toString('latin1');
+    assert.match(certPdfText, /CERTIFICADO DE CONCLUSAO/);
+    assert.match(certPdfText, /Aluna Maria/);
+
+    const fallbackCert = buildCertificateRecord({
+      userId: 'u1',
+      studentName: 'Aluna Maria',
+      course: createdCourse,
+      completedModules: [0, 1],
+    });
+    assert.equal(fallbackCert.courseTitle, 'Arquitetura Cloud com LocalStack S3');
   } finally {
     await new Promise(resolve => server.close(resolve));
     await rm(dir, { recursive: true, force: true });

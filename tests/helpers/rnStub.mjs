@@ -3,7 +3,10 @@ import React from 'react';
 export const StyleSheet = { create: s => s };
 export const Platform = { OS: 'web' };
 export const Share = { share: async () => ({ action: 'sharedAction' }) };
+export const Linking = { openURL: async () => true };
 export const Vibration = { vibrate: () => {} };
+export const Modal = ({ visible, children }) =>
+  visible ? React.createElement('div', { 'data-modal': 'true' }, children) : null;
 export const AccessibilityInfo = {
   announceForAccessibility: () => {},
   announceForAccessibilityWithOptions: () => {},
@@ -17,6 +20,8 @@ export const View = ({ children, accessibilityLabel, accessibilityRole, ...rest 
     { 'aria-label': accessibilityLabel, role: accessibilityRole, 'data-testid': rest.testID },
     children,
   );
+
+export const ScrollView = View;
 
 export const Animated = {
   Value: class AnimatedValue {

@@ -10,7 +10,9 @@ Cursos online costumam ser consumidos de forma avulsa e desconectada, sem um cam
 
 ## Funcionalidades
 
-- **Autenticação segura (`src/features/auth`):** cadastro e login com hash `scrypt` + salt no backend, sessão protegida via `expo-secure-store` (Keychain/Keystore) com expiração (TTL), prévia mascarada de token e modo visitante/offline.
+- **Autenticação segura e controle de perfil RBAC (`src/features/auth`):** cadastro e login com hash `scrypt` + salt, token **JWT HS256 (`Header.Payload.Signature`)** com claim de papel (**Estudante `student`** ou **Professor `instructor`**), sessão protegida via `expo-secure-store` (Keychain/Keystore) com expiração (TTL) e modo visitante/offline.
+- **Painel do Professor e Object Storage S3 (`src/features/instructor` + `src/server/mediaStorage.js`):** usuários com perfil de **Professor** podem publicar novos cursos no catálogo e armazenar apostilas em PDF e vídeos no bucket S3 **`s3://learnhub-media`** via **LocalStack (AWS SigV4)**, com fallback automático em disco (`data/media`) quando o Docker estiver desligado.
+- **Certificado de Conclusão verificado (`src/features/certificates`):** ao concluir **100% dos módulos** de um curso, o estudante emite um certificado com código único de autenticidade (`LH-2026-XXXXXX`), visualização acadêmica no app, compartilhamento nativo e geração/download do arquivo **PDF real** armazenado no S3.
 - **Trilhas e catálogo responsivo (`src/features/catalog`):** identidade visual própria LearnHub, busca sem diferenciar acentos/maiúsculas, filtros por categoria e grade responsiva para celular, tablet e desktop.
 - **Ambiente de estudos com Vídeo e PDF (`DetailsScreen`):** módulos expansíveis com player demonstrativo de aula em vídeo, leitor de apostila digital em PDF e conclusão sincronizada.
 - **Minha jornada e compartilhamento (`src/features/learning`):** indicadores de progresso médio, barra de evolução por curso, cancelamento de matrícula e compartilhamento nativo pelo sistema operacional.
@@ -52,13 +54,19 @@ src/
 npm install
 ```
 
-2. Inicie o backend local (opcional; sem ele o app opera automaticamente em modo offline):
+2. (Opcional) Suba o container **LocalStack S3** caso queira utilizar o bucket AWS S3 local na porta `4566` (sem o Docker, o servidor utiliza automaticamente o fallback em `data/media`):
+
+```bash
+docker compose up -d
+```
+
+3. Inicie o backend local (opcional; sem ele o app opera automaticamente em modo offline):
 
 ```bash
 npm run server
 ```
 
-3. Inicie a aplicação:
+4. Inicie a aplicação:
 
 ```bash
 npm run web

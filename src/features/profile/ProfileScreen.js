@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Text, TextInput, View, useWindowDimensions } from 'react-native';
-import { Camera, Images, LogOut, ShieldCheck, Trash, UserRound } from 'lucide-react-native';
+import { Camera, CloudUpload, Images, LogOut, ShieldCheck, Trash, UserRound } from 'lucide-react-native';
 import { Action } from '../../shared/components/Action.js';
 import { StatusBanner } from '../../shared/components/StatusBanner.js';
 import { COLORS, styles } from '../../shared/theme/styles.js';
@@ -11,11 +11,12 @@ import { DEVICE_STATUS } from '../learning/learningReducer.js';
 import { ProfileAvatar } from './ProfileAvatar.js';
 import { PHOTO_SOURCE } from './profilePhoto.js';
 
-export function ProfileScreen({ onAnnounce, onExplore }) {
+export function ProfileScreen({ onAnnounce, onExplore, onOpenInstructor }) {
   const { width } = useWindowDimensions();
   const innerStyle = width >= 860 ? styles.pageInner : styles.pageInnerMobile;
 
   const { user, mode, tokenPreview, logout } = useAuth();
+  const isInstructor = user?.role === 'instructor';
   const { profile, photoSupport, device, changeProfilePhoto, removeProfilePhoto, updateDisplayName } = useProfile();
   const [draftName, setDraftName] = useState(profile.displayName || user?.name || '');
   const working = device.status === DEVICE_STATUS.WORKING;
@@ -63,9 +64,19 @@ export function ProfileScreen({ onAnnounce, onExplore }) {
         <View style={[styles.footerLangBadge, { marginTop: 4 }]}>
           <ShieldCheck accessible={false} importantForAccessibility="no" size={14} color={COLORS.primary} />
           <Text style={{ color: COLORS.inkSoft, fontSize: 12, fontWeight: '600' }}>
-            Sessão segura • Token: {tokenPreview}
+            Perfil: {isInstructor ? 'Professor (Instrutor S3)' : 'Estudante'} • Token JWT: {tokenPreview}
           </Text>
         </View>
+        {isInstructor && onOpenInstructor && (
+          <Action
+            style={[styles.primaryButton, { marginTop: 8 }]}
+            onPress={onOpenInstructor}
+            accessibilityLabel="Abrir Painel do Professor e Upload S3"
+          >
+            <CloudUpload accessible={false} importantForAccessibility="no" size={16} color="#FFF" />
+            <Text style={styles.primaryButtonText}>Abrir Painel do Professor (S3)</Text>
+          </Action>
+        )}
         <Text style={[styles.metaText, { textAlign: 'center', marginTop: 4 }]}>
           {profile.avatarUri
             ? `Foto obtida da ${profile.avatarSource === PHOTO_SOURCE.CAMERA ? 'câmera' : 'galeria'} do dispositivo.`

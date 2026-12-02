@@ -1,0 +1,18 @@
+services:
+  localstack:
+    container_name: learnhub-localstack
+    image: localstack/localstack:3.8
+    ports:
+      - "4566:4566"
+    environment:
+      - SERVICES=s3
+      - DEFAULT_REGION=us-east-1
+      - AWS_ACCESS_KEY_ID=test
+      - AWS_SECRET_ACCESS_KEY=test
+      - DEBUG=0
+    volumes:
+      - "./infra/localstack/init-s3.sh:/etc/localstack/init/ready.d/init-s3.sh"
+      - "learnhub_localstack_data:/var/lib/localstack"
+
+volumes:
+  learnhub_localstack_data:

@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { courses, plans } from '../catalog/catalogData.js';
+import { getCatalogCourses, plans } from '../catalog/catalogData.js';
 import { createLearningRepository } from './learningRepository.js';
 import { createRemoteStorage } from './apiStorage.js';
 
@@ -37,4 +37,4 @@ export const learningStorage = {
   },
 };
 
-export const learningRepository = createLearningRepository(learningStorage, courses, plans);
+export const learningRepository = createLearningRepository(learningStorage, getCatalogCourses, plans);

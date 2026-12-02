@@ -64,7 +64,8 @@ export function validateProfile(profile) {
   return { displayName, avatarUri, avatarSource, avatarUpdatedAt };
 }
 
-export function validateLearning(data, courses, plans) {
+export function validateLearning(data, coursesSource, plans) {
+  const courses = typeof coursesSource === 'function' ? coursesSource() : coursesSource;
   if (
     !data ||
     data.version !== 1 ||
@@ -95,14 +96,14 @@ export function validateLearning(data, courses, plans) {
   return { ...data, profile: validateProfile(data.profile) };
 }
 
-export function createLearningRepository(storage, courses, plans) {
+export function createLearningRepository(storage, coursesSource, plans) {
   return {
     async load() {
       const raw = await storage.getItem(STORAGE_KEY);
-      return raw === null ? emptyLearning() : validateLearning(JSON.parse(raw), courses, plans);
+      return raw === null ? emptyLearning() : validateLearning(JSON.parse(raw), coursesSource, plans);
     },
     async save(data) {
-      const snapshot = validateLearning(data, courses, plans);
+      const snapshot = validateLearning(data, coursesSource, plans);
       await storage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
       return snapshot;
     },

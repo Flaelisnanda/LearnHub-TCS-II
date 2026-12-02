@@ -1,5 +1,6 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef } from 'react';
-import { courses, plans } from '../catalog/catalogData.js';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { courses as defaultCourses, getCatalogCourses, plans, setCatalogCourses } from '../catalog/catalogData.js';
+import { fetchRemoteCatalog } from '../instructor/instructorApi.js';
 import { capturePhoto, describeAvailability, OUTCOME, PHOTO_SOURCE } from '../profile/profilePhoto.js';
 import {
   clearAvatar,
@@ -29,8 +30,15 @@ const WRITE_ERROR =
 
 export function LearningProvider({ children, repository = learningRepository }) {
   const [state, dispatch] = useReducer(learningReducer, undefined, createInitialState);
+  const [catalogCourses, setCatalogCoursesState] = useState(() => getCatalogCourses());
   const persistedRef = useRef(state.persisted);
   const writingRef = useRef(false);
+
+  const updateCatalogCourses = useCallback(nextCourses => {
+    const merged = setCatalogCourses(nextCourses);
+    setCatalogCoursesState(merged);
+    return merged;
+  }, []);
 
   useEffect(() => {
     persistedRef.current = state.persisted;
@@ -39,6 +47,11 @@ export function LearningProvider({ children, repository = learningRepository }) 
   const reload = useCallback(async () => {
     dispatch({ type: 'load/start' });
     try {
+      fetchRemoteCatalog()
+        .then(remoteCourses => {
+          if (remoteCourses) updateCatalogCourses(remoteCourses);
+        })
+        .catch(() => {});
       const saved = await repository.load();
       persistedRef.current = saved;
       dispatch({ type: 'load/success', persisted: saved });
@@ -47,7 +60,7 @@ export function LearningProvider({ children, repository = learningRepository }) 
       dispatch({ type: 'load/failure', message: READ_ERROR });
       return false;
     }
-  }, [repository]);
+  }, [repository, updateCatalogCourses]);
 
   useEffect(() => {
     reload();
@@ -148,7 +161,7 @@ export function LearningProvider({ children, repository = learningRepository }) 
           profile: snapshot.profile,
           enrolled: snapshot.enrolled,
           completed: snapshot.completed,
-          courses,
+          courses: catalogCourses.length ? catalogCourses : defaultCourses,
         });
         dispatch({
           type: 'device/share',
@@ -165,12 +178,14 @@ export function LearningProvider({ children, repository = learningRepository }) 
         dispatch({ type: 'device/share', status, message: outcome.message });
         return outcome;
       },
+      updateCatalogCourses,
     }),
-    [commit, reload],
+    [commit, reload, catalogCourses, updateCatalogCourses],
   );
 
   const value = useMemo(() => {
     const { persisted, filters } = state;
+    const activeCourses = catalogCourses.length ? catalogCourses : defaultCourses;
     return {
       ...actions,
       persisted,
@@ -188,14 +203,14 @@ export function LearningProvider({ children, repository = learningRepository }) 
       notice: state.notice,
       device: state.device,
       photoSupport,
-      courses,
+      courses: activeCourses,
       plans,
-      visibleCourses: selectVisibleCourses(courses, filters),
-      averageProgress: selectAverageProgress(persisted, courses),
+      visibleCourses: selectVisibleCourses(activeCourses, filters),
+      averageProgress: selectAverageProgress(persisted, activeCourses),
       initials: selectInitials(persisted.profile),
       percentageOf: course => selectCoursePercentage(persisted, course),
     };
-  }, [state, actions, photoSupport]);
+  }, [state, actions, photoSupport, catalogCourses]);
 
   return <LearningContext.Provider value={value}>{children}</LearningContext.Provider>;
 }
