@@ -11,6 +11,8 @@ export const AccessibilityInfo = {
   announceForAccessibility: () => {},
   announceForAccessibilityWithOptions: () => {},
   setAccessibilityFocus: () => {},
+  isReduceMotionEnabled: async () => false,
+  addEventListener: () => ({ remove: () => {} }),
 };
 export const useWindowDimensions = () => ({ width: 1024, height: 768 });
 

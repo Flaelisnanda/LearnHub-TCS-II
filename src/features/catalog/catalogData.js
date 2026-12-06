@@ -290,21 +290,29 @@ export function setCatalogCourses(nextCourses) {
   return runtimeCatalogCourses;
 }
 
+const TRACK_VIDEO_KEYS = {
+  Mobile: 'videos/trilha-mobile.mp4',
+  Backend: 'videos/trilha-backend.mp4',
+  'UI/UX': 'videos/trilha-uiux.mp4',
+};
+
 export function getModuleLessons(course, moduleIndex) {
   const moduleName = course.modules[moduleIndex] || `Módulo ${moduleIndex + 1}`;
   const slug = moduleName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const custom = course.customMedia?.[moduleIndex] || {};
+  const trackKey = TRACK_VIDEO_KEYS[course.category] || TRACK_VIDEO_KEYS.Mobile;
 
   return [
     {
       id: `${course.id}-${moduleIndex}-video`,
       type: 'video',
+      trackCategory: course.category || 'Mobile',
       title: custom.videoTitle || `${moduleIndex + 1}.1 — Aula em vídeo: ${moduleName}`,
-      meta: custom.videoMeta || `${12 + moduleIndex * 4}:30`,
+      meta: custom.videoMeta || '0:20 • HD MP4',
       preview: moduleIndex === 0,
-      videoUrl: custom.videoUrl || null,
-      storageProvider: custom.videoProvider || null,
-      s3Uri: custom.videoS3Uri || null,
+      videoUrl: custom.videoUrl || `/api/media/video/${course.id}/${moduleIndex}`,
+      storageProvider: custom.videoProvider || 'localstack-s3',
+      s3Uri: custom.videoS3Uri || `s3://learnhub-media/${trackKey}`,
       summary:
         custom.videoSummary ||
         `Nesta aula prática de "${course.title}", ${course.author} apresenta os fundamentos e demonstra passo a passo como aplicar ${moduleName} em um projeto real.`,

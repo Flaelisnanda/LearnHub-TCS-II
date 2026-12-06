@@ -1,6 +1,7 @@
 import React from 'react';
 import { Linking, Modal, Platform, ScrollView, Share, Text, View, useWindowDimensions } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowLeft, Award, BadgeCheck, Calendar, Clock3, Download, HardDrive, Share2, UserCheck } from 'lucide-react-native';
 import { Action } from '../../shared/components/Action.js';
 import { SwipeBackView } from '../../shared/components/SwipeBackView.js';
@@ -10,6 +11,7 @@ import { resolveBackendMediaUrl } from '../instructor/instructorApi.js';
 
 export function CertificateModal({ visible, certificate, onClose }) {
   const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const isWide = width >= 760;
 
   if (!certificate) return null;
@@ -51,8 +53,25 @@ export function CertificateModal({ visible, certificate, onClose }) {
   };
 
   return (
-    <Modal visible={Boolean(visible)} animationType="slide" transparent={false} onRequestClose={onClose}>
-      <SafeAreaView style={[styles.safeArea, { backgroundColor: COLORS.ink }]}>
+    <Modal
+      visible={Boolean(visible)}
+      animationType="slide"
+      presentationStyle="fullScreen"
+      transparent={false}
+      onRequestClose={onClose}
+    >
+      <View
+        accessibilityViewIsModal
+        style={[
+          styles.safeArea,
+          {
+            backgroundColor: COLORS.ink,
+            paddingTop: Platform.OS === 'ios' ? Math.max(insets.top, 56) : Math.max(insets.top, 12),
+            paddingBottom: Platform.OS === 'ios' ? Math.max(insets.bottom, 34) : insets.bottom,
+          },
+        ]}
+      >
+        <StatusBar style="light" />
         <View style={[styles.classroomTopBar, { paddingHorizontal: 14, paddingVertical: 10 }]}>
           <Action
             style={[styles.headerButton, { backgroundColor: '#1E293B', borderColor: '#334155' }]}
@@ -232,7 +251,7 @@ export function CertificateModal({ visible, certificate, onClose }) {
             </View>
           </ScrollView>
         </SwipeBackView>
-      </SafeAreaView>
+      </View>
     </Modal>
   );
 }

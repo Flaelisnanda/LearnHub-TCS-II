@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Image, Linking, Modal, Platform, ScrollView, Text, View, useWindowDimensions } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   ArrowLeft,
   Award,
@@ -13,7 +14,6 @@ import {
   Globe,
   GraduationCap,
   MonitorSmartphone,
-  Pause,
   Play,
   PlayCircle,
   Sparkles,
@@ -28,24 +28,25 @@ import { CertificateModal } from '../certificates/CertificateModal.js';
 import { issueCourseCertificate } from '../certificates/certificateApi.js';
 import { resolveBackendMediaUrl } from '../instructor/instructorApi.js';
 import { useLearning } from '../learning/LearningProvider.js';
+import { LessonVideoPlayer } from './LessonVideoPlayer.js';
 import { getModuleLessons } from './catalogData.js';
 
-export function DetailsScreen({ course, onEnroll, enrolled, completed, onComplete }) {
+export function DetailsScreen({ course, onEnroll, enrolled, completed, onComplete, onSelectCourse }) {
   const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const isWide = width >= 940;
   const innerStyle = width >= 860 ? styles.pageInner : styles.pageInnerMobile;
 
   const { user } = useAuth();
-  const { profile } = useLearning();
+  const { courses: allCourses, profile } = useLearning();
+  const trackPeers = (allCourses || []).filter(item => item.category === course.category);
   const [openSections, setOpenSections] = useState([0]);
   const [activeLesson, setActiveLesson] = useState(null); // { lesson, moduleIndex }
-  const [playing, setPlaying] = useState(false);
   const [activeCertificate, setActiveCertificate] = useState(null);
 
   useEffect(() => {
     setOpenSections([0]);
     setActiveLesson(null);
-    setPlaying(false);
     setActiveCertificate(null);
   }, [course.id]);
 
@@ -70,7 +71,6 @@ export function DetailsScreen({ course, onEnroll, enrolled, completed, onComplet
   };
 
   const openLesson = (lesson, moduleIndex) => {
-    setPlaying(lesson.type === 'video');
     setActiveLesson({ lesson, moduleIndex });
     announce(`Abrindo ${lesson.title}`);
   };
@@ -81,7 +81,6 @@ export function DetailsScreen({ course, onEnroll, enrolled, completed, onComplet
   };
 
   const closeLesson = () => {
-    setPlaying(false);
     setActiveLesson(null);
   };
 
@@ -315,6 +314,32 @@ export function DetailsScreen({ course, onEnroll, enrolled, completed, onComplet
       </View>
 
       <View style={innerStyle}>
+        {trackPeers.length > 1 && onSelectCourse && (
+          <View style={{ marginBottom: 18 }}>
+            <Text style={[styles.eyebrow, { marginBottom: 8 }]}>
+              Trilha {course.category} • {trackPeers.length} cursos conectados
+            </Text>
+            <View style={[styles.chipRow, { marginBottom: 0 }]}>
+              {trackPeers.map((peer, idx) => {
+                const active = peer.id === course.id;
+                return (
+                  <Action
+                    key={peer.id}
+                    style={[styles.chip, active && styles.chipActive]}
+                    accessibilityLabel={`Curso ${idx + 1} da trilha ${course.category}: ${peer.title}`}
+                    accessibilityState={{ selected: active }}
+                    onPress={() => onSelectCourse(peer.id)}
+                  >
+                    <Text numberOfLines={1} style={[styles.chipText, active && styles.chipTextActive]}>
+                      {idx + 1}. {peer.title}
+                    </Text>
+                  </Action>
+                );
+              })}
+            </View>
+          </View>
+        )}
+
         <View style={isWide ? styles.detailsColumns : undefined}>
           <View style={styles.detailsMainCol}>
             {/* Modules & Lessons FIRST — immediately visible without scrolling down */}
@@ -478,11 +503,23 @@ export function DetailsScreen({ course, onEnroll, enrolled, completed, onComplet
       <Modal
         visible={Boolean(activeLesson)}
         animationType="slide"
+        presentationStyle="fullScreen"
         transparent={false}
         onRequestClose={closeLesson}
       >
         {activeLesson && (
-          <SafeAreaView style={[styles.safeArea, { backgroundColor: COLORS.ink }]}>
+          <View
+            accessibilityViewIsModal
+            style={[
+              styles.safeArea,
+              {
+                backgroundColor: COLORS.ink,
+                paddingTop: Platform.OS === 'ios' ? Math.max(insets.top, 56) : Math.max(insets.top, 12),
+                paddingBottom: Platform.OS === 'ios' ? Math.max(insets.bottom, 34) : insets.bottom,
+              },
+            ]}
+          >
+            <StatusBar style="light" />
             <View style={[styles.classroomTopBar, { paddingHorizontal: 12, paddingVertical: 10, gap: 8 }]}>
               <Action
                 style={[styles.headerButton, { backgroundColor: '#1E293B', borderColor: '#334155' }]}
@@ -517,34 +554,7 @@ export function DetailsScreen({ course, onEnroll, enrolled, completed, onComplet
               <View style={isWide ? styles.classroomBodyDesktop : { flex: 1, backgroundColor: COLORS.canvas }}>
                 <ScrollView style={styles.classroomMain}>
                   {activeLesson.lesson.type === 'video' ? (
-                    <View style={styles.videoStage}>
-                      <PlayCircle accessible={false} importantForAccessibility="no" size={54} color="#5EEAD4" />
-                      <Text accessibilityRole="header" style={styles.videoPlayerStatus}>
-                        {activeLesson.lesson.title}
-                      </Text>
-                      <Text style={styles.detailsMetaText}>
-                        {playing ? 'Reproduzindo aula demonstrativa...' : 'Reprodução pausada'} • {activeLesson.lesson.meta}
-                      </Text>
-
-                      <View style={styles.videoTimelineBar}>
-                        <View style={[styles.videoTimelineFill, { width: playing ? '46%' : '20%' }]} />
-                      </View>
-
-                      <Action
-                        style={[styles.primaryButton, { marginTop: 14 }]}
-                        onPress={() => setPlaying(current => !current)}
-                        accessibilityLabel={playing ? 'Pausar vídeo' : 'Reproduzir vídeo'}
-                      >
-                        {playing ? (
-                          <Pause accessible={false} importantForAccessibility="no" size={16} color="#FFF" />
-                        ) : (
-                          <Play accessible={false} importantForAccessibility="no" size={16} color="#FFF" />
-                        )}
-                        <Text style={styles.primaryButtonText}>
-                          {playing ? 'Pausar vídeo' : 'Reproduzir aula'}
-                        </Text>
-                      </Action>
-                    </View>
+                    <LessonVideoPlayer lesson={activeLesson.lesson} />
                   ) : (
                     <View style={styles.pdfStage}>
                       <View style={styles.pdfSheet}>
@@ -662,7 +672,7 @@ export function DetailsScreen({ course, onEnroll, enrolled, completed, onComplet
                 )}
               </View>
             </SwipeBackView>
-          </SafeAreaView>
+          </View>
         )}
       </Modal>
 

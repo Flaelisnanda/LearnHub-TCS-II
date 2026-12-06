@@ -8,8 +8,10 @@ import { courses, getModuleLessons, plans } from './src/features/catalog/catalog
 import { buildCertificateRecord, isCourseEligibleForCertificate } from './src/features/certificates/certificateCore.js';
 import { emptyLearning, validateLearning } from './src/features/learning/learningRepository.js';
 import { normalizeUserRole } from './src/security/tokenManager.js';
+import { createLearnHubDatabase } from './src/server/database.js';
 import { createMediaStorage } from './src/server/mediaStorage.js';
 import { generateCertificatePdf, generateLessonHandoutPdf } from './src/server/pdfGenerator.js';
+import { ensureTrackVideoInStorage } from './src/server/seedVideos.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -113,63 +115,26 @@ function sanitizeUser(user) {
   };
 }
 
-function createEmptyDb() {
-  return {
-    users: [],
-    sessions: {},
-    learningByUser: { default: emptyLearning() },
-    customCourses: [],
-    courseMedia: {},
-    certificates: {},
-  };
-}
-
 export function createServerApp({
   dataDir = DEFAULT_DATA_DIR,
   sessionTtlMs = Number(process.env.SESSION_TTL_MS) || DEFAULT_TTL_MS,
   corsOrigin = process.env.CORS_ORIGIN || '',
   jwtSecret = process.env.JWT_SECRET || '',
   mediaStorage = null,
+  database = null,
 } = {}) {
-  const dbPath = path.join(dataDir, 'db.json');
   const activeJwtSecret = resolveJwtSecret(dataDir, jwtSecret);
   const storage = mediaStorage || createMediaStorage({ dataDir });
-
-  function loadDb() {
-    try {
-      if (!fs.existsSync(dbPath)) return createEmptyDb();
-      const parsed = JSON.parse(fs.readFileSync(dbPath, 'utf8'));
-      return {
-        users: Array.isArray(parsed.users) ? parsed.users : [],
-        sessions: parsed.sessions && typeof parsed.sessions === 'object' ? parsed.sessions : {},
-        learningByUser:
-          parsed.learningByUser && typeof parsed.learningByUser === 'object'
-            ? parsed.learningByUser
-            : { default: emptyLearning() },
-        customCourses: Array.isArray(parsed.customCourses) ? parsed.customCourses : [],
-        courseMedia: parsed.courseMedia && typeof parsed.courseMedia === 'object' ? parsed.courseMedia : {},
-        certificates: parsed.certificates && typeof parsed.certificates === 'object' ? parsed.certificates : {},
-      };
-    } catch {
-      return createEmptyDb();
-    }
-  }
-
-  let db = loadDb();
+  const db = database || createLearnHubDatabase({ dataDir });
   const loginAttempts = new Map(); // key -> { count, resetAt }
 
-  function saveDb() {
-    if (!fs.existsSync(dataDir)) {
-      fs.mkdirSync(dataDir, { recursive: true });
-    }
-    fs.writeFileSync(dbPath, JSON.stringify(db, null, 2), 'utf8');
-  }
-
   function getAllCourses() {
-    const merged = [...courses, ...db.customCourses];
+    const customCourses = db.listCustomCourses();
+    const mediaMap = db.getAllCourseMediaMap();
+    const merged = [...courses, ...customCourses];
     return merged.map(course => ({
       ...course,
-      customMedia: db.courseMedia[course.id] || course.customMedia || {},
+      customMedia: mediaMap[course.id] || course.customMedia || {},
     }));
   }
 
@@ -185,24 +150,21 @@ export function createServerApp({
       const payload = verifyJwtHs256(token, activeJwtSecret);
       if (!payload || !payload.sub) return null;
       const sessionKey = payload.jti || token;
-      const entry = db.sessions[sessionKey];
+      const entry = db.getSession(sessionKey);
       if (!entry) return null;
       const expiresAt = Date.parse(entry.expiresAt);
       if (Number.isNaN(expiresAt) || Date.now() >= expiresAt) {
-        delete db.sessions[sessionKey];
-        saveDb();
+        db.deleteSession(sessionKey);
         return null;
       }
       return payload.sub;
     }
 
-    const entry = db.sessions[token];
+    const entry = db.getSession(token);
     if (!entry) return null;
-    if (typeof entry === 'string') return entry;
     const expiresAt = Date.parse(entry.expiresAt);
     if (Number.isNaN(expiresAt) || Date.now() >= expiresAt) {
-      delete db.sessions[token];
-      saveDb();
+      db.deleteSession(token);
       return null;
     }
     return entry.userId;
@@ -212,7 +174,7 @@ export function createServerApp({
     const token = extractBearerToken(req);
     const userId = resolveSessionUserId(token);
     if (!userId) return null;
-    return db.users.find(u => u.id === userId) || null;
+    return db.findUserById(userId);
   }
 
   function getUserKey(req) {
@@ -221,16 +183,12 @@ export function createServerApp({
   }
 
   function getUserLearning(userKey) {
-    if (!db.learningByUser[userKey]) {
-      db.learningByUser[userKey] = emptyLearning();
-    }
-    return db.learningByUser[userKey];
+    return db.getLearning(userKey);
   }
 
   function setUserLearning(userKey, next) {
     const validated = validateLearning(next, getAllCourses(), plans);
-    db.learningByUser[userKey] = validated;
-    saveDb();
+    db.saveLearning(userKey, validated);
     return validated;
   }
 
@@ -239,17 +197,18 @@ export function createServerApp({
     const expMs = nowMs + sessionTtlMs;
     const expiresAt = new Date(expMs).toISOString();
     const jti = crypto.randomUUID();
+    const cleanRole = normalizeUserRole(role);
     const token = signJwtHs256(
       {
         sub: userId,
-        role: normalizeUserRole(role),
+        role: cleanRole,
         jti,
         iat: Math.floor(nowMs / 1000),
         exp: Math.floor(expMs / 1000),
       },
       activeJwtSecret,
     );
-    db.sessions[jti] = { userId, role: normalizeUserRole(role), expiresAt };
+    db.saveSession({ sessionKey: jti, userId, role: cleanRole, expiresAt });
     return { token, expiresAt };
   }
 
@@ -265,6 +224,8 @@ export function createServerApp({
   }
 
   const app = express();
+  app.closeDatabase = () => db.close();
+
   const allowedOrigins = corsOrigin
     .split(',')
     .map(item => item.trim())
@@ -287,12 +248,19 @@ export function createServerApp({
   app.use(express.json({ limit: '10mb' }));
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, service: 'learnhub-api', status: 'online' });
+    const stats = db.getStats();
+    res.json({
+      ok: true,
+      service: 'learnhub-api',
+      status: 'online',
+      database: stats.engine,
+      databaseFile: stats.file,
+    });
   });
 
   app.get('/api/storage/status', async (_req, res) => {
     const status = await storage.getStatus();
-    res.json(status);
+    res.json({ ...status, database: db.getStats() });
   });
 
   app.get('/api/catalog', (_req, res) => {
@@ -316,7 +284,7 @@ export function createServerApp({
       if (password.length < 6) {
         return res.status(400).json({ error: 'A senha deve ter pelo menos 6 caracteres.' });
       }
-      if (db.users.some(u => u.email === email)) {
+      if (db.findUserByEmail(email)) {
         return res.status(409).json({ error: 'Já existe uma conta cadastrada com este e-mail.' });
       }
 
@@ -328,14 +296,13 @@ export function createServerApp({
         passwordHash: hashPassword(password),
         createdAt: new Date().toISOString(),
       };
+      db.createUser(user);
       const { token, expiresAt } = issueSession(user.id, user.role);
 
-      db.users.push(user);
-      db.learningByUser[user.id] = {
+      db.saveLearning(user.id, {
         ...emptyLearning(),
         profile: { displayName: user.name, avatarUri: null, avatarSource: null, avatarUpdatedAt: null },
-      };
-      saveDb();
+      });
 
       return res.status(201).json({ token, expiresAt, user: sanitizeUser(user) });
     } catch {
@@ -354,14 +321,13 @@ export function createServerApp({
         return res.status(429).json({ error: 'Muitas tentativas de login. Aguarde alguns minutos.' });
       }
 
-      const user = db.users.find(u => u.email === email);
+      const user = db.findUserByEmail(email);
       if (!user || !verifyPassword(password, user.passwordHash)) {
         return res.status(401).json({ error: 'E-mail ou senha inválidos.' });
       }
 
       loginAttempts.delete(rateKey);
       const { token, expiresAt } = issueSession(user.id, user.role);
-      saveDb();
 
       return res.json({ token, expiresAt, user: sanitizeUser(user) });
     } catch {
@@ -375,10 +341,7 @@ export function createServerApp({
     if (token) {
       const payload = token.includes('.') ? verifyJwtHs256(token, activeJwtSecret) : null;
       const sessionKey = payload?.jti || token;
-      if (db.sessions[sessionKey]) {
-        delete db.sessions[sessionKey];
-        saveDb();
-      }
+      db.deleteSession(sessionKey);
     }
     res.json({ ok: true });
   });
@@ -446,10 +409,10 @@ export function createServerApp({
       image: CATEGORY_DEFAULT_IMAGES[category] || CATEGORY_DEFAULT_IMAGES.Mobile,
       description,
       modules: rawModules.slice(0, 12).map(m => String(m).slice(0, 80)),
+      createdAt: new Date().toISOString(),
     };
 
-    db.customCourses.push(newCourse);
-    saveDb();
+    db.saveCustomCourse(newCourse);
     return res.status(201).json({ course: newCourse, courses: getAllCourses() });
   });
 
@@ -505,7 +468,6 @@ export function createServerApp({
           ],
         });
       } else {
-        // Sample MP4 container header + metadata stub when instructor registers a video without binary attachment
         buffer = Buffer.from(
           `LEARNHUB-VIDEO-STREAM|course=${courseId}|module=${moduleIndex}|title=${title || course.modules[moduleIndex]}`,
           'utf8',
@@ -518,14 +480,13 @@ export function createServerApp({
         contentType,
       });
 
-      const mediaUrl = externalUrl && /^https:\/\//i.test(externalUrl)
-        ? externalUrl
-        : `/api/media/file?key=${encodeURIComponent(stored.key)}`;
+      const mediaUrl =
+        externalUrl && /^https:\/\//i.test(externalUrl)
+          ? externalUrl
+          : `/api/media/file?key=${encodeURIComponent(stored.key)}`;
 
-      if (!db.courseMedia[courseId]) db.courseMedia[courseId] = {};
-      const currentMod = db.courseMedia[courseId][moduleIndex] || {};
-
-      db.courseMedia[courseId][moduleIndex] = {
+      const currentMod = db.getCourseModuleMedia(courseId, moduleIndex);
+      const nextMod = {
         ...currentMod,
         ...(kind === 'video'
           ? {
@@ -546,7 +507,8 @@ export function createServerApp({
               pdfMeta: `PDF S3 (${stored.provider === 'localstack-s3' ? 'LocalStack S3' : 'Storage Local'})`,
             }),
       };
-      saveDb();
+
+      db.saveCourseModuleMedia(courseId, moduleIndex, nextMod);
 
       return res.status(201).json({
         ok: true,
@@ -594,6 +556,54 @@ export function createServerApp({
     }
   });
 
+  function sendBufferWithRange(req, res, buffer, contentType, provider) {
+    const total = buffer.length;
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Accept-Ranges', 'bytes');
+    res.setHeader('X-Storage-Provider', provider);
+
+    const range = req.headers.range;
+    if (range && /^bytes=/i.test(range)) {
+      const [startStr, endStr] = range.replace(/^bytes=/i, '').split('-');
+      const start = startStr ? Number.parseInt(startStr, 10) : 0;
+      const end = endStr ? Number.parseInt(endStr, 10) : total - 1;
+
+      if (Number.isNaN(start) || Number.isNaN(end) || start < 0 || end >= total || start > end) {
+        res.status(416);
+        res.setHeader('Content-Range', `bytes */${total}`);
+        return res.end();
+      }
+
+      const chunk = buffer.subarray(start, end + 1);
+      res.status(206);
+      res.setHeader('Content-Range', `bytes ${start}-${end}/${total}`);
+      res.setHeader('Content-Length', chunk.length);
+      return res.send(chunk);
+    }
+
+    res.setHeader('Content-Length', total);
+    return res.send(buffer);
+  }
+
+  app.get('/api/media/video/:courseId/:moduleIndex', async (req, res) => {
+    try {
+      const courseId = Number(req.params.courseId);
+      const moduleIndex = Number(req.params.moduleIndex);
+      const course = getAllCourses().find(item => item.id === courseId);
+      if (!course || !course.modules[moduleIndex]) {
+        return res.status(404).json({ error: 'Vídeo da aula não encontrado.' });
+      }
+
+      const media = await ensureTrackVideoInStorage({
+        storage,
+        category: course.category,
+      });
+      return sendBufferWithRange(req, res, media.buffer, media.contentType || 'video/mp4', media.provider);
+    } catch (error) {
+      return res.status(400).json({ error: error.message || 'Erro ao carregar vídeo do LocalStack S3.' });
+    }
+  });
+
   app.get('/api/media/file', async (req, res) => {
     try {
       const key = String(req.query?.key ?? '');
@@ -601,21 +611,18 @@ export function createServerApp({
       if (!found) {
         return res.status(404).json({ error: 'Arquivo não encontrado no bucket S3 ou storage local.' });
       }
-      res.setHeader('Content-Type', found.contentType);
-      res.setHeader('X-Storage-Provider', found.provider);
-      return res.send(found.buffer);
+      return sendBufferWithRange(req, res, found.buffer, found.contentType, found.provider);
     } catch (error) {
       return res.status(400).json({ error: error.message || 'Chave de mídia inválida.' });
     }
   });
 
   // -------------------------------------------------------------------------
-  // Certificates (100% completion verification + S3 PDF storage)
+  // Certificates (100% completion verification + SQLite + S3 PDF storage)
   // -------------------------------------------------------------------------
   app.get('/api/certificates', (req, res) => {
     const userKey = getUserKey(req);
-    const userCerts = db.certificates[userKey] || {};
-    res.json({ certificates: Object.values(userCerts) });
+    res.json({ certificates: db.listCertificates(userKey) });
   });
 
   app.post('/api/certificates/issue', async (req, res) => {
@@ -640,8 +647,7 @@ export function createServerApp({
         });
       }
 
-      if (!db.certificates[userKey]) db.certificates[userKey] = {};
-      const existing = db.certificates[userKey][courseId];
+      const existing = db.getCertificate(userKey, courseId);
       if (existing) {
         return res.json({ certificate: existing });
       }
@@ -673,8 +679,7 @@ export function createServerApp({
         storageProvider: stored.provider,
       };
 
-      db.certificates[userKey][courseId] = certificate;
-      saveDb();
+      db.saveCertificate(userKey, certificate);
       return res.status(201).json({ certificate });
     } catch (error) {
       return res.status(400).json({ error: error.message || 'Não foi possível emitir o certificado.' });
@@ -783,6 +788,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
   const port = Number(process.env.PORT) || 3001;
   const app = createServerApp();
   app.listen(port, () => {
-    console.log(`LearnHub API running on http://localhost:${port}`);
+    console.log(`LearnHub API (SQLite) running on http://localhost:${port}`);
   });
 }

@@ -52,7 +52,8 @@ export function HomeScreen({ isFocused, onOpenCourse }) {
   const trackWidth = `${100 / trackColumns}%`;
 
   const { query, setQuery, category, setCategory, resetFilters, visibleCourses } = useFilters();
-  const { enrolled, percentageOf } = useLearning();
+  const { courses: catalogCourses, enrolled, percentageOf } = useLearning();
+  const activeCourses = catalogCourses?.length ? catalogCourses : courses;
   const lastFilters = useRef({ query, category });
   const [searchFeedback, setSearchFeedback] = useState('');
   const [externalStatus, setExternalStatus] = useState('loading');
@@ -232,19 +233,24 @@ export function HomeScreen({ isFocused, onOpenCourse }) {
         Trilhas de carreira
       </Text>
       <Text style={styles.description}>
-        Selecione uma trilha temática para filtrar automaticamente os cursos recomendados para o seu objetivo.
+        Toque em uma trilha para abrir imediatamente o primeiro curso recomendado para o seu objetivo.
       </Text>
       <View style={styles.trackGrid}>
         {tracks.map(track => {
           const Icon = trackIcons[track.id] || Compass;
+          const targetCategory = track.id === 1 ? 'Mobile' : track.id === 2 ? 'Backend' : 'UI/UX';
+          const trackCourses = activeCourses.filter(item => item.category === targetCategory);
+          const firstCourse = trackCourses[0] || activeCourses[0];
           return (
             <View key={track.id} style={[styles.courseGridCell, { width: trackWidth }]}>
               <Action
                 style={styles.trackCard}
-                accessibilityLabel={`Explorar trilha ${track.name}`}
+                accessibilityLabel={`Abrir trilha ${track.name}: começa em ${firstCourse.title}`}
+                accessibilityHint="Abre imediatamente o primeiro curso desta trilha"
                 onPress={() => {
                   setQuery('');
-                  setCategory(track.id === 1 ? 'Mobile' : track.id === 2 ? 'Backend' : 'UI/UX');
+                  setCategory(targetCategory);
+                  onOpenCourse(firstCourse.id);
                 }}
               >
                 <View style={styles.trackHeader}>
@@ -252,11 +258,17 @@ export function HomeScreen({ isFocused, onOpenCourse }) {
                     <Icon accessible={false} importantForAccessibility="no" size={18} color="#fff" />
                   </View>
                   <Text style={styles.trackMeta}>
-                    {track.courses} cursos • {track.level}
+                    {trackCourses.length || track.courses} cursos • {track.level}
                   </Text>
                 </View>
                 <Text style={styles.trackName}>{track.name}</Text>
                 <Text style={styles.trackDescription}>{track.description}</Text>
+                <View style={[styles.inlineRow, { marginTop: 12 }]}>
+                  <Text style={{ color: COLORS.primary, fontSize: 13, fontWeight: '800' }}>
+                    Abrir trilha agora
+                  </Text>
+                  <ArrowRight accessible={false} importantForAccessibility="no" size={14} color={COLORS.primary} />
+                </View>
               </Action>
             </View>
           );

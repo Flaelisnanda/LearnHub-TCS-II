@@ -327,6 +327,7 @@ function LearningScreen({ route, navigation }) {
                   enrolled={enrolled.includes(selectedCourse.id)}
                   completed={completed[selectedCourse.id] || []}
                   onComplete={finishModule}
+                  onSelectCourse={id => navigate('details', id)}
                 />
               )}
               {activeTab === 'progress' && (
@@ -366,13 +367,14 @@ function LearningScreen({ route, navigation }) {
         </SwipeBackView>
 
         {!isDesktop && (
-          <View style={styles.tabBar}>
+          <View accessibilityRole="tablist" style={styles.tabBar}>
             {visibleTabs.map(tab => {
               const Icon = tab.icon;
               const selected = activeTab === tab.key;
               return (
                 <Action
                   key={tab.key}
+                  accessibilityRole="tab"
                   accessibilityLabel={tab.label}
                   accessibilityState={{ selected }}
                   style={[styles.tabButton, selected && styles.tabButtonActive]}

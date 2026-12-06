@@ -94,6 +94,6 @@ LearnHub-TCS-II/
 
 ## 14. Evolução de escopo documentada (Regra 4)
 Ao longo das etapas incrementais, o projeto manteve o foco em trilhas, catálogo, matrícula, acompanhamento de progresso, planos e autenticação (`LoginScreen` + backend), realizando ajustes documentados em relação ao planejamento inicial:
-- **Perfil e Ajuda de Acessibilidade:** adicionadas as telas de *Perfil* (com foto via câmera/galeria) e *Ajuda* no lugar do player de vídeo dedicado e emissão de certificados, priorizando acessibilidade (VoiceOver/TalkBack) e integração com recursos nativos do dispositivo.
-- **Persistência do backend:** em vez de SQLite + Prisma, o backend em `server.mjs` utiliza persistência em arquivo JSON (`data/db.json`) e `AsyncStorage` no dispositivo como fallback offline-first, mantendo setup simples e portável.
+- **Perfil, Estúdio Docente (S3), Certificados e Ajuda de Acessibilidade:** implementados perfis **Estudante** e **Professor (RBAC)**, player de aulas com vídeo/PDF armazenados via **LocalStack S3 (com fallback local)**, emissão de **Certificados de Conclusão (100%) em PDF**, perfil com câmera/galeria e guia dedicado de acessibilidade (VoiceOver/TalkBack).
+- **Persistência do backend (SQLite):** alinhado à Seção 9 da proposta original, o backend em `server.mjs` utiliza o banco de dados relacional **SQLite (`data/learnhub.sqlite` via `node:sqlite`)** com tabelas normalizadas e *Prepared Statements*, além de `expo-secure-store` e `AsyncStorage` no dispositivo para operação offline-first.
 - **API externa:** adicionada integração demonstrativa com a API pública JSONPlaceholder para consulta, envio e atualização de dados com tratamento completo de estados de rede.

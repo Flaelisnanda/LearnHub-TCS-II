@@ -24,7 +24,7 @@ Cursos online costumam ser consumidos de forma avulsa e desconectada, sem um cam
 ## Tecnologias utilizadas
 
 - **Mobile / Web:** React Native `0.88`, Expo SDK `58`, React Navigation (`native-stack`), `expo-secure-store`, `expo-image-picker`, `@react-native-async-storage/async-storage`, `lucide-react-native`.
-- **Backend:** Node.js, Express 5, CORS configurável por ambiente, `node:crypto` (`scryptSync` + `timingSafeEqual`), cabeçalhos de segurança HTTP e persistência em arquivo JSON (`data/db.json`).
+- **Backend:** Node.js, Express 5, **banco de dados relacional SQLite (`data/learnhub.sqlite` via `node:sqlite`)** com 8 tabelas normalizadas e *Prepared Statements*, LocalStack AWS S3 (`s3://learnhub-media`) com fallback local, CORS configurável por ambiente, `node:crypto` (`scryptSync`, `timingSafeEqual` e JWT HS256) e cabeçalhos de segurança HTTP.
 - **Qualidade e Testes:** ESLint 9 (`eslint.config.mjs`) e `node --test` com cobertura de código integrada (`--experimental-test-coverage`).
 
 ## Organização do código por funcionalidade
@@ -98,7 +98,7 @@ npm run test:coverage
 
 - **Matrículas e planos em modo demonstração:** não há cobrança financeira nem integração com gateway de pagamento real.
 - **Vídeos e PDFs demonstrativos:** o ambiente de aula apresenta player interativo simulado e resumo estruturado das apostilas para fins acadêmicos, sem streaming de mídia pesada.
-- **Persistência local do servidor em JSON:** `server.mjs` grava em `data/db.json` (ignorado pelo Git), adequado para desenvolvimento e demonstração local.
+- **Banco de dados SQLite local (`data/learnhub.sqlite`):** persistência relacional em arquivo local (ignorado pelo Git) com migração automática de dados legados de `data/db.json`, adequado para desenvolvimento e avaliação acadêmica sem depender de servidores externos.
 
 ## Bibliotecas de terceiros e uso de IA
 

@@ -1,12 +1,37 @@
-import React, { useEffect, useRef } from 'react';
-import { Animated, Platform, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Animated, Platform, Text, View } from 'react-native';
 import { styles } from '../theme/styles.js';
 
 export function SkeletonCard({ lines = 3 }) {
-  const pulse = useRef(new Animated.Value(0.45)).current;
+  const pulse = useRef(new Animated.Value(0.68)).current;
+  const [reduceMotion, setReduceMotion] = useState(false);
 
   useEffect(() => {
+    let active = true;
+    AccessibilityInfo.isReduceMotionEnabled?.()
+      .then(enabled => {
+        if (active) setReduceMotion(Boolean(enabled));
+      })
+      .catch(() => {});
+
+    const sub = AccessibilityInfo.addEventListener?.('reduceMotionChanged', enabled => {
+      if (active) setReduceMotion(Boolean(enabled));
+    });
+
+    return () => {
+      active = false;
+      sub?.remove?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      pulse.setValue(0.72);
+      return undefined;
+    }
+
     const useNativeDriver = Platform.OS !== 'web';
+    pulse.setValue(0.45);
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(pulse, { toValue: 0.92, duration: 750, useNativeDriver }),
@@ -15,7 +40,7 @@ export function SkeletonCard({ lines = 3 }) {
     );
     loop.start();
     return () => loop.stop();
-  }, [pulse]);
+  }, [pulse, reduceMotion]);
 
   const widths = ['88%', '100%', '68%', '76%'];
 

@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { courses, getModuleLessons, plans, tracks } from '../src/features/catalog/catalogData.js';
 import { buildCertificateRecord, isCourseEligibleForCertificate } from '../src/features/certificates/certificateCore.js';
+import { createLearnHubDatabase } from '../src/server/database.js';
 import { createMediaStorage } from '../src/server/mediaStorage.js';
 import { createServerApp, hashPassword, signJwtHs256, verifyJwtHs256, verifyPassword } from '../server.mjs';
 
@@ -63,6 +64,8 @@ test('server API enforces security headers, auth lifecycle, scoped persistence a
     assert.equal(healthRes.headers.get('x-content-type-options'), 'nosniff');
     assert.equal(healthRes.headers.get('x-frame-options'), 'DENY');
     assert.equal(healthRes.headers.get('x-powered-by'), null);
+    const healthBody = await healthRes.json();
+    assert.equal(healthBody.database, 'sqlite');
 
     // Register
     const regRes = await fetch(`${baseUrl}/auth/register`, {
@@ -143,6 +146,7 @@ test('server API enforces security headers, auth lifecycle, scoped persistence a
     assert.equal(lastStatus, 429);
   } finally {
     await new Promise(resolve => server.close(resolve));
+    app.closeDatabase?.();
     await rm(dir, { recursive: true, force: true });
   }
 });
@@ -334,6 +338,77 @@ test('Instructor RBAC, LocalStack S3 media upload/handout PDF and 100% course Ce
     assert.equal(fallbackCert.courseTitle, 'Arquitetura Cloud com LocalStack S3');
   } finally {
     await new Promise(resolve => server.close(resolve));
+    app.closeDatabase?.();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('SQLite database persists users, enrollments, progress and certificates across restarts and migrates legacy db.json', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'learnhub-sqlite-'));
+  try {
+    // Seed a legacy db.json to verify automatic one-time migration into learnhub.sqlite
+    await writeFile(
+      join(dir, 'db.json'),
+      JSON.stringify({
+        users: [
+          {
+            id: 'legacy-u1',
+            name: 'Aluno Migrado',
+            email: 'migrado@learnhub.com',
+            role: 'student',
+            passwordHash: hashPassword('senha123'),
+            createdAt: '2026-11-30T10:00:00.000Z',
+          },
+        ],
+        sessions: {},
+        learningByUser: {
+          'legacy-u1': {
+            version: 1,
+            enrolled: [1],
+            completed: { 1: [0, 1] },
+            planId: 2,
+            profile: { displayName: 'Aluno Migrado', avatarUri: null, avatarSource: null, avatarUpdatedAt: null },
+          },
+        },
+        customCourses: [],
+        courseMedia: {},
+        certificates: {},
+      }),
+      'utf8',
+    );
+
+    const db1 = createLearnHubDatabase({ dataDir: dir });
+    const migratedUser = db1.findUserByEmail('migrado@learnhub.com');
+    assert.equal(migratedUser.id, 'legacy-u1');
+    const migratedLearning = db1.getLearning('legacy-u1');
+    assert.deepEqual(migratedLearning.enrolled, [1]);
+    assert.deepEqual(migratedLearning.completed, { 1: [0, 1] });
+    assert.equal(migratedLearning.planId, 2);
+
+    // Save a certificate and close DB to simulate full server restart
+    db1.saveCertificate('legacy-u1', {
+      code: 'LH-2026-SQLITE',
+      courseId: 1,
+      studentName: 'Aluno Migrado',
+      courseTitle: courses[0].title,
+      category: courses[0].category,
+      instructorName: courses[0].author,
+      duration: courses[0].duration,
+      modulesCount: courses[0].modules.length,
+      issuedAt: '2026-12-03T20:00:00.000Z',
+      pdfUrl: '/api/media/file?key=certificates/LH-2026-SQLITE.pdf',
+      s3Uri: 's3://learnhub-media/certificates/LH-2026-SQLITE.pdf',
+      storageProvider: 'local-fallback',
+    });
+    db1.close();
+
+    // Reopen SQLite file from scratch and verify all tables persisted
+    const db2 = createLearnHubDatabase({ dataDir: dir });
+    assert.equal(db2.getStats().engine, 'sqlite');
+    assert.equal(db2.findUserById('legacy-u1').name, 'Aluno Migrado');
+    assert.equal(db2.getCertificate('legacy-u1', 1).code, 'LH-2026-SQLITE');
+    db2.close();
+  } finally {
     await rm(dir, { recursive: true, force: true });
   }
 });
