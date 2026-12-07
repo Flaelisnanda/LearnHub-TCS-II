@@ -3,6 +3,7 @@ import { Linking, Platform, Text, TextInput, View, useWindowDimensions } from 'r
 import { CloudUpload, ExternalLink, FileText, FolderPlus, HardDrive, Layers, RefreshCw, Video } from 'lucide-react-native';
 import { Action } from '../../shared/components/Action.js';
 import { StatusBanner } from '../../shared/components/StatusBanner.js';
+import { resolveDeviceMediaUrl } from '../../shared/mediaUrl.js';
 import { COLORS, styles } from '../../shared/theme/styles.js';
 import { announce, triggerHaptic } from '../accessibility/accessibility.js';
 import { useAuth } from '../auth/AuthProvider.js';
@@ -10,7 +11,6 @@ import { useLearning } from '../learning/LearningProvider.js';
 import {
   fetchStorageStatus,
   publishCourse,
-  resolveBackendMediaUrl,
   uploadLessonMediaToS3,
 } from './instructorApi.js';
 
@@ -138,7 +138,7 @@ export function InstructorScreen({ onOpenCourse }) {
   };
 
   const openUploadedMedia = async url => {
-    const fullUrl = resolveBackendMediaUrl(url);
+    const fullUrl = resolveDeviceMediaUrl(url);
     if (!fullUrl) return;
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       window.open(fullUrl, '_blank', 'noopener,noreferrer');
@@ -147,7 +147,10 @@ export function InstructorScreen({ onOpenCourse }) {
     try {
       await Linking.openURL(fullUrl);
     } catch {
-      announce('Não foi possível abrir o arquivo.');
+      setFeedback({
+        variant: 'warning',
+        message: 'Não foi possível abrir o arquivo no navegador do celular neste Wi-Fi. Abra pelo curso para ler no leitor integrado!',
+      });
     }
   };
 

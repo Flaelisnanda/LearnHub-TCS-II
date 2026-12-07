@@ -6,7 +6,7 @@ import { StatusBanner } from '../../shared/components/StatusBanner.js';
 import { COLORS, styles } from '../../shared/theme/styles.js';
 import { announce, triggerHaptic } from '../accessibility/accessibility.js';
 import { useAuth } from '../auth/AuthProvider.js';
-import { useProfile } from '../learning/LearningProvider.js';
+import { useLearning, useProfile } from '../learning/LearningProvider.js';
 import { DEVICE_STATUS } from '../learning/learningReducer.js';
 import { ProfileAvatar } from './ProfileAvatar.js';
 import { PHOTO_SOURCE } from './profilePhoto.js';
@@ -17,6 +17,8 @@ export function ProfileScreen({ onAnnounce, onExplore, onOpenInstructor }) {
 
   const { user, mode, tokenPreview, logout } = useAuth();
   const isInstructor = user?.role === 'instructor';
+  const { planId, plans } = useLearning();
+  const activePlan = (plans || []).find(p => p.id === planId) || null;
   const { profile, photoSupport, device, changeProfilePhoto, removeProfilePhoto, updateDisplayName } = useProfile();
   const [draftName, setDraftName] = useState(profile.displayName || user?.name || '');
   const working = device.status === DEVICE_STATUS.WORKING;
@@ -64,7 +66,7 @@ export function ProfileScreen({ onAnnounce, onExplore, onOpenInstructor }) {
         <View style={[styles.footerLangBadge, { marginTop: 4 }]}>
           <ShieldCheck accessible={false} importantForAccessibility="no" size={14} color={COLORS.primary} />
           <Text style={{ color: COLORS.inkSoft, fontSize: 12, fontWeight: '600' }}>
-            Perfil: {isInstructor ? 'Professor (Instrutor S3)' : 'Estudante'} • Token JWT: {tokenPreview}
+            Perfil: {isInstructor ? 'Professor (Instrutor S3)' : 'Estudante'} • Plano: {activePlan ? activePlan.name : 'Sem assinatura'} • JWT: {tokenPreview}
           </Text>
         </View>
         {isInstructor && onOpenInstructor && (

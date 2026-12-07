@@ -548,6 +548,7 @@ export function createServerApp({
         existing = await storage.getObject(key);
       }
 
+      res.removeHeader('X-Frame-Options');
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `inline; filename="apostila-curso-${courseId}-mod-${moduleIndex + 1}.pdf"`);
       return res.send(existing.buffer);
@@ -611,6 +612,7 @@ export function createServerApp({
       if (!found) {
         return res.status(404).json({ error: 'Arquivo não encontrado no bucket S3 ou storage local.' });
       }
+      res.removeHeader('X-Frame-Options');
       return sendBufferWithRange(req, res, found.buffer, found.contentType, found.provider);
     } catch (error) {
       return res.status(400).json({ error: error.message || 'Chave de mídia inválida.' });

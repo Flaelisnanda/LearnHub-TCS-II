@@ -2,10 +2,11 @@ import React from 'react';
 import { Text, View, useWindowDimensions } from 'react-native';
 import { BadgeCheck, Check } from 'lucide-react-native';
 import { Action } from '../../shared/components/Action.js';
+import { StatusBanner } from '../../shared/components/StatusBanner.js';
 import { COLORS, styles } from '../../shared/theme/styles.js';
 import { plans } from '../catalog/catalogData.js';
 
-export function PlansScreen({ selectedId, onSelect }) {
+export function PlansScreen({ selectedId, onSelect, pendingCourse = null }) {
   const { width } = useWindowDimensions();
   const isDesktop = width >= 860;
   const innerStyle = isDesktop ? styles.pageInner : styles.pageInnerMobile;
@@ -19,9 +20,16 @@ export function PlansScreen({ selectedId, onSelect }) {
           Planos pensados para o seu ritmo de estudo
         </Text>
         <Text style={styles.description}>
-          Simule a escolha de um plano de assinatura para destravar todas as trilhas do LearnHub (operação demonstrativa, sem cobrança real).
+          Escolha um plano de assinatura (modo demonstração, sem cobrança real) para liberar matrículas, apostilas PDF e certificados em todos os cursos do LearnHub.
         </Text>
       </View>
+
+      {pendingCourse && !selectedId && (
+        <StatusBanner
+          variant="info"
+          message={`Escolha um plano abaixo para desbloquear a matrícula em "${pendingCourse.title}" (${pendingCourse.price}) e liberar todos os módulos e PDFs.`}
+        />
+      )}
 
       <View style={styles.trackGrid}>
         {plans.map(plan => {

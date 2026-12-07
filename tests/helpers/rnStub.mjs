@@ -2,6 +2,7 @@ import React from 'react';
 
 export const StyleSheet = { create: s => s };
 export const Platform = { OS: 'web' };
+export const NativeModules = {};
 export const Share = { share: async () => ({ action: 'sharedAction' }) };
 export const Linking = { openURL: async () => true };
 export const Vibration = { vibrate: () => {} };

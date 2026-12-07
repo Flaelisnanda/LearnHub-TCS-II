@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { NativeModules, Platform, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import { HardDrive, Pause, Play, RotateCcw } from 'lucide-react-native';
 import { Action } from '../../shared/components/Action.js';
+import { resolveDeviceMediaUrl } from '../../shared/mediaUrl.js';
 import { styles } from '../../shared/theme/styles.js';
-import { resolveBackendMediaUrl } from '../instructor/instructorApi.js';
 
 const BUNDLED_LESSON_VIDEOS = {
   Mobile: require('../../../assets/videos/trilha-mobile.mp4'),
@@ -12,25 +12,8 @@ const BUNDLED_LESSON_VIDEOS = {
   'UI/UX': require('../../../assets/videos/trilha-uiux.mp4'),
 };
 
-function resolveStreamUrlForDevice(rawUrl) {
-  const resolved = resolveBackendMediaUrl(rawUrl);
-  if (!resolved) return '';
-
-  // On physical Android/iOS devices via Expo Go, replace localhost with the
-  // Metro bundler's LAN IP so the phone streams directly from the PC's LocalStack S3.
-  if (Platform.OS !== 'web' && /\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(resolved)) {
-    const scriptUrl = NativeModules?.SourceCode?.scriptURL || '';
-    const match = scriptUrl.match(/^https?:\/\/([^/:]+)/i);
-    const lanHost = match?.[1];
-    if (lanHost && lanHost !== 'localhost' && lanHost !== '127.0.0.1') {
-      return resolved.replace(/\/\/(localhost|127\.0\.0\.1)/i, `//${lanHost}`);
-    }
-  }
-  return resolved;
-}
-
 export function LessonVideoPlayer({ lesson }) {
-  const primaryUrl = useMemo(() => resolveStreamUrlForDevice(lesson?.videoUrl), [lesson?.videoUrl]);
+  const primaryUrl = useMemo(() => resolveDeviceMediaUrl(lesson?.videoUrl), [lesson?.videoUrl]);
   const bundledFallback =
     BUNDLED_LESSON_VIDEOS[lesson?.trackCategory] || BUNDLED_LESSON_VIDEOS.Mobile;
 

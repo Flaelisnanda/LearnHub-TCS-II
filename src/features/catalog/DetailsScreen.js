@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Image, Linking, Modal, Platform, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { Image, Modal, Platform, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -9,10 +9,10 @@ import {
   ChevronDown,
   ChevronUp,
   Clock3,
-  Download,
   FileText,
   Globe,
   GraduationCap,
+  Lock,
   MonitorSmartphone,
   Play,
   PlayCircle,
@@ -20,18 +20,28 @@ import {
   Users,
 } from 'lucide-react-native';
 import { Action } from '../../shared/components/Action.js';
+import { StatusBanner } from '../../shared/components/StatusBanner.js';
 import { SwipeBackView } from '../../shared/components/SwipeBackView.js';
 import { COLORS, styles } from '../../shared/theme/styles.js';
 import { announce, triggerHaptic } from '../accessibility/accessibility.js';
 import { useAuth } from '../auth/AuthProvider.js';
 import { CertificateModal } from '../certificates/CertificateModal.js';
 import { issueCourseCertificate } from '../certificates/certificateApi.js';
-import { resolveBackendMediaUrl } from '../instructor/instructorApi.js';
 import { useLearning } from '../learning/LearningProvider.js';
+import { LessonPdfViewer } from './LessonPdfViewer.js';
 import { LessonVideoPlayer } from './LessonVideoPlayer.js';
 import { getModuleLessons } from './catalogData.js';
 
-export function DetailsScreen({ course, onEnroll, enrolled, completed, onComplete, onSelectCourse }) {
+export function DetailsScreen({
+  course,
+  onEnroll,
+  enrolled,
+  completed,
+  onComplete,
+  onSelectCourse,
+  activePlan = null,
+  onRequirePlan,
+}) {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const isWide = width >= 940;
@@ -43,11 +53,15 @@ export function DetailsScreen({ course, onEnroll, enrolled, completed, onComplet
   const [openSections, setOpenSections] = useState([0]);
   const [activeLesson, setActiveLesson] = useState(null); // { lesson, moduleIndex }
   const [activeCertificate, setActiveCertificate] = useState(null);
+  const [lockedNotice, setLockedNotice] = useState('');
+
+  const hasPlanAccess = enrolled || Boolean(activePlan);
 
   useEffect(() => {
     setOpenSections([0]);
     setActiveLesson(null);
     setActiveCertificate(null);
+    setLockedNotice('');
   }, [course.id]);
 
   const allExpanded = openSections.length === course.modules.length;
@@ -71,8 +85,25 @@ export function DetailsScreen({ course, onEnroll, enrolled, completed, onComplet
   };
 
   const openLesson = (lesson, moduleIndex) => {
+    if (!hasPlanAccess && !lesson.preview) {
+      triggerHaptic('error');
+      const msg = `Este material exige um plano ativo. Assine um plano para liberar todas as aulas e PDFs de "${course.title}".`;
+      setLockedNotice(msg);
+      announce(msg);
+      return;
+    }
+    setLockedNotice('');
     setActiveLesson({ lesson, moduleIndex });
     announce(`Abrindo ${lesson.title}`);
+  };
+
+  const handlePrimaryCourseAction = () => {
+    if (!hasPlanAccess && onRequirePlan) {
+      triggerHaptic('success');
+      onRequirePlan(course);
+      return;
+    }
+    onEnroll();
   };
 
   const openPreview = () => {
@@ -101,21 +132,6 @@ export function DetailsScreen({ course, onEnroll, enrolled, completed, onComplet
     }
   };
 
-  const handleDownloadLessonPdf = async lesson => {
-    const url = resolveBackendMediaUrl(lesson?.pdfUrl);
-    if (!url) return;
-    triggerHaptic('success');
-    if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      window.open(url, '_blank', 'noopener,noreferrer');
-      return;
-    }
-    try {
-      await Linking.openURL(url);
-    } catch {
-      announce('Não foi possível abrir o PDF.');
-    }
-  };
-
   const enrollmentCard = (
     <View style={styles.purchaseSidebarCard}>
       <Action
@@ -139,32 +155,47 @@ export function DetailsScreen({ course, onEnroll, enrolled, completed, onComplet
       <View style={styles.purchaseBody}>
         <View style={styles.bigPriceRow}>
           <Text style={styles.priceText}>{course.price}</Text>
-          <View style={styles.badgeNew}>
-            <Text style={styles.badgeNewText}>Demo gratuita</Text>
+          <View style={hasPlanAccess ? styles.badgeNew : styles.badgePopular}>
+            <Text style={hasPlanAccess ? styles.badgeNewText : styles.badgePopularText}>
+              {activePlan ? `Incluso no ${activePlan.name}` : enrolled ? 'Matriculado' : 'Requer plano ativo'}
+            </Text>
           </View>
         </View>
-        <Text style={styles.discountText}>Matrícula acadêmica sem cobrança</Text>
+        <Text style={styles.discountText}>
+          {activePlan
+            ? `Liberado pela sua assinatura ${activePlan.name} (modo demonstração)`
+            : 'Assine um plano (a partir de R$ 19,99/mês) para liberar todos os cursos e PDFs'}
+        </Text>
 
         <Action
           style={[styles.primaryButton, { marginTop: 16 }]}
-          onPress={onEnroll}
+          onPress={handlePrimaryCourseAction}
           accessibilityLabel={
             enrolled
               ? `Ir para Minha jornada de ${course.title}`
-              : `Matricular-se no curso ${course.title} em modo demonstração`
+              : activePlan
+                ? `Matricular-se no curso ${course.title} incluso no plano ${activePlan.name}`
+                : `Escolher plano para desbloquear o curso ${course.title}`
           }
         >
+          {!hasPlanAccess && <Lock accessible={false} importantForAccessibility="no" size={16} color="#FFF" />}
           <Text style={styles.primaryButtonText}>
-            {enrolled ? 'Ver minha jornada' : 'Matricular-se gratuitamente'}
+            {enrolled
+              ? 'Ver minha jornada'
+              : activePlan
+                ? `Matricular-se (${activePlan.name})`
+                : 'Assinar plano para matricular'}
           </Text>
         </Action>
 
         <Action
           style={[styles.outlineButton, { marginTop: 10 }]}
           onPress={openPreview}
-          accessibilityLabel="Abrir ambiente de estudos do curso"
+          accessibilityLabel="Abrir aula demonstrativa gratuita do curso"
         >
-          <Text style={styles.outlineButtonText}>Explorar materiais (Vídeo + PDF)</Text>
+          <Text style={styles.outlineButtonText}>
+            {hasPlanAccess ? 'Explorar materiais (Vídeo + PDF)' : 'Assistir 1ª aula de amostra'}
+          </Text>
         </Action>
 
         {enrolled && progressPct === 100 && (
@@ -267,16 +298,23 @@ export function DetailsScreen({ course, onEnroll, enrolled, completed, onComplet
             {!isWide && (
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 14 }}>
                 <Action
-                  style={[styles.primaryButton, { flex: 1, minWidth: 160, paddingVertical: 11 }]}
-                  onPress={onEnroll}
+                  style={[styles.primaryButton, { flex: 1, minWidth: 165, paddingVertical: 11 }]}
+                  onPress={handlePrimaryCourseAction}
                   accessibilityLabel={
                     enrolled
                       ? `Ir para Minha jornada de ${course.title}`
-                      : `Matricular-se no curso ${course.title} em modo demonstração`
+                      : activePlan
+                        ? `Matricular-se no curso ${course.title} incluso no plano ${activePlan.name}`
+                        : `Escolher plano para desbloquear ${course.title}`
                   }
                 >
+                  {!hasPlanAccess && <Lock accessible={false} importantForAccessibility="no" size={15} color="#FFF" />}
                   <Text style={styles.primaryButtonText}>
-                    {enrolled ? `Minha jornada (${progressPct}%)` : 'Matricular-se grátis'}
+                    {enrolled
+                      ? `Minha jornada (${progressPct}%)`
+                      : activePlan
+                        ? `Matricular (${activePlan.name})`
+                        : `Desbloquear (${course.price})`}
                   </Text>
                 </Action>
                 <Action
@@ -290,11 +328,13 @@ export function DetailsScreen({ course, onEnroll, enrolled, completed, onComplet
                     },
                   ]}
                   onPress={openPreview}
-                  accessibilityLabel={`Abrir primeira aula em vídeo de ${course.title}`}
+                  accessibilityLabel={`Abrir primeira aula de amostra de ${course.title}`}
                 >
                   <View style={styles.inlineRow}>
                     <Play accessible={false} importantForAccessibility="no" size={15} color="#5EEAD4" fill="#5EEAD4" />
-                    <Text style={[styles.outlineButtonText, { color: '#FFFFFF' }]}>Assistir 1ª aula</Text>
+                    <Text style={[styles.outlineButtonText, { color: '#FFFFFF' }]}>
+                      {hasPlanAccess ? 'Assistir 1ª aula' : 'Amostra grátis'}
+                    </Text>
                   </View>
                 </Action>
                 {enrolled && progressPct === 100 && (
@@ -346,6 +386,21 @@ export function DetailsScreen({ course, onEnroll, enrolled, completed, onComplet
             <Text accessibilityRole="header" style={[styles.sectionTitle, { marginTop: 0 }]}>
               Módulos e aulas do curso
             </Text>
+            {!!lockedNotice && (
+              <View style={{ marginBottom: 14 }}>
+                <StatusBanner variant="warning" message={lockedNotice} />
+                {onRequirePlan && (
+                  <Action
+                    style={[styles.primaryButton, { alignSelf: 'flex-start' }]}
+                    onPress={() => onRequirePlan(course)}
+                    accessibilityLabel="Ir para tela de planos para desbloquear aulas"
+                  >
+                    <Lock accessible={false} importantForAccessibility="no" size={15} color="#FFF" />
+                    <Text style={styles.primaryButtonText}>Ver planos disponíveis</Text>
+                  </Action>
+                )}
+              </View>
+            )}
             <View style={styles.curriculumSummaryRow}>
               <Text style={styles.metaText}>
                 {course.modules.length} módulos • {totalMaterials} materiais (Vídeo + PDF) • {course.duration}
@@ -394,17 +449,29 @@ export function DetailsScreen({ course, onEnroll, enrolled, completed, onComplet
                       <View style={styles.lessonList}>
                         {lessons.map(lesson => {
                           const isVideo = lesson.type === 'video';
+                          const locked = !hasPlanAccess && !lesson.preview;
                           return (
                             <Action
                               key={lesson.id}
                               style={styles.lessonRow}
                               onPress={() => openLesson(lesson, index)}
-                              accessibilityLabel={`${lesson.title}, ${lesson.meta}`}
+                              accessibilityLabel={`${lesson.title}, ${lesson.meta}${locked ? ', exclusivo para assinantes' : ''}`}
                               accessibilityHint={
-                                isVideo ? 'Abre o player da aula em vídeo' : 'Abre a apostila em PDF'
+                                locked
+                                  ? 'Requer plano ativo para abrir este material'
+                                  : isVideo
+                                    ? 'Abre o player da aula em vídeo'
+                                    : 'Abre a apostila em PDF'
                               }
                             >
-                              {isVideo ? (
+                              {locked ? (
+                                <Lock
+                                  accessible={false}
+                                  importantForAccessibility="no"
+                                  size={16}
+                                  color={COLORS.amber}
+                                />
+                              ) : isVideo ? (
                                 <PlayCircle
                                   accessible={false}
                                   importantForAccessibility="no"
@@ -420,11 +487,20 @@ export function DetailsScreen({ course, onEnroll, enrolled, completed, onComplet
                                 />
                               )}
                               <View style={{ flex: 1, minWidth: 0 }}>
-                                <Text style={[styles.lessonTitle, lesson.preview && styles.lessonTitlePreview]}>
+                                <Text
+                                  style={[
+                                    styles.lessonTitle,
+                                    lesson.preview && styles.lessonTitlePreview,
+                                    locked && { color: COLORS.muted },
+                                  ]}
+                                >
                                   {lesson.title}
                                 </Text>
                               </View>
                               {lesson.preview && <Text style={styles.lessonPreviewTag}>Amostra</Text>}
+                              {locked && (
+                                <Text style={[styles.badgePopularText, { fontSize: 11 }]}>Plano</Text>
+                              )}
                               <Text style={styles.metaText}>{lesson.meta}</Text>
                             </Action>
                           );
@@ -556,34 +632,11 @@ export function DetailsScreen({ course, onEnroll, enrolled, completed, onComplet
                   {activeLesson.lesson.type === 'video' ? (
                     <LessonVideoPlayer lesson={activeLesson.lesson} />
                   ) : (
-                    <View style={styles.pdfStage}>
-                      <View style={styles.pdfSheet}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 }}>
-                          <FileText accessible={false} importantForAccessibility="no" size={28} color={COLORS.primary} />
-                          <View style={{ flex: 1, minWidth: 0 }}>
-                            <Text style={styles.eyebrow}>Apostila digital em PDF (S3 Storage)</Text>
-                            <Text accessibilityRole="header" style={styles.courseTitle}>
-                              {activeLesson.lesson.fileName}
-                            </Text>
-                            <Text style={styles.metaText}>
-                              {activeLesson.lesson.meta}
-                              {activeLesson.lesson.s3Uri ? ` • ${activeLesson.lesson.s3Uri}` : ''}
-                            </Text>
-                          </View>
-                        </View>
-                        <Text style={[styles.description, { marginBottom: 14 }]}>
-                          {activeLesson.lesson.summary}
-                        </Text>
-                        <Action
-                          style={[styles.primaryButton, { alignSelf: 'flex-start' }]}
-                          onPress={() => handleDownloadLessonPdf(activeLesson.lesson)}
-                          accessibilityLabel="Abrir ou baixar PDF da aula armazenado no S3"
-                        >
-                          <Download accessible={false} importantForAccessibility="no" size={15} color="#FFF" />
-                          <Text style={styles.primaryButtonText}>Abrir PDF Completo (S3)</Text>
-                        </Action>
-                      </View>
-                    </View>
+                    <LessonPdfViewer
+                      course={course}
+                      lesson={activeLesson.lesson}
+                      moduleIndex={activeLesson.moduleIndex}
+                    />
                   )}
 
                   <View style={{ padding: 24, maxWidth: 820 }}>

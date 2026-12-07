@@ -1,36 +1,48 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Linking, Modal, Platform, ScrollView, Share, Text, View, useWindowDimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowLeft, Award, BadgeCheck, Calendar, Clock3, Download, HardDrive, Share2, UserCheck } from 'lucide-react-native';
 import { Action } from '../../shared/components/Action.js';
+import { StatusBanner } from '../../shared/components/StatusBanner.js';
 import { SwipeBackView } from '../../shared/components/SwipeBackView.js';
+import { resolveDeviceMediaUrl } from '../../shared/mediaUrl.js';
 import { COLORS, styles } from '../../shared/theme/styles.js';
 import { announce, triggerHaptic } from '../accessibility/accessibility.js';
-import { resolveBackendMediaUrl } from '../instructor/instructorApi.js';
 
 export function CertificateModal({ visible, certificate, onClose }) {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const isWide = width >= 760;
+  const [pdfNotice, setPdfNotice] = useState('');
 
   if (!certificate) return null;
 
   const issuedDate = new Date(certificate.issuedAt || Date.now()).toLocaleDateString('pt-BR');
-  const fullPdfUrl = resolveBackendMediaUrl(certificate.pdfUrl);
+  const fullPdfUrl = resolveDeviceMediaUrl(certificate.pdfUrl);
 
   const handleOpenPdf = async () => {
     if (!fullPdfUrl) return;
     triggerHaptic('success');
+    setPdfNotice('');
     announce('Abrindo PDF do certificado armazenado no servidor.');
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       window.open(fullPdfUrl, '_blank', 'noopener,noreferrer');
       return;
     }
     try {
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 2000) : null;
+      try {
+        const probe = await fetch(fullPdfUrl, { method: 'HEAD', signal: controller?.signal });
+        if (!probe.ok) throw new Error('HTTP ' + probe.status);
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
       await Linking.openURL(fullPdfUrl);
     } catch {
-      announce('Não foi possível abrir o link do PDF neste dispositivo.');
+      triggerHaptic('error');
+      setPdfNotice('Não foi possível baixar o PDF pela rede local neste celular. O certificado completo já está exibido acima e pode ser compartilhado!');
     }
   };
 
@@ -249,6 +261,11 @@ export function CertificateModal({ visible, certificate, onClose }) {
                 </View>
               </View>
             </View>
+            {!!pdfNotice && (
+              <View style={{ width: '100%', maxWidth: 780, marginTop: 14 }}>
+                <StatusBanner variant="warning" message={pdfNotice} />
+              </View>
+            )}
           </ScrollView>
         </SwipeBackView>
       </View>

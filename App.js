@@ -133,6 +133,7 @@ function LearningScreen({ route, navigation }) {
   const isInstructor = user?.role === 'instructor';
   const {
     courses: catalogCourses,
+    plans: catalogPlans,
     enrolled,
     completed,
     planId,
@@ -146,8 +147,13 @@ function LearningScreen({ route, navigation }) {
     clearNotice,
   } = useLearning();
   const activeCourses = catalogCourses?.length ? catalogCourses : defaultCourses;
+  const activePlan = (catalogPlans || []).find(p => p.id === planId) || null;
   const activeTab = route.name;
   const courseId = route.params?.courseId ?? activeCourses[0].id;
+  const pendingCourseId = route.params?.pendingCourseId ?? null;
+  const pendingCourse = pendingCourseId
+    ? activeCourses.find(c => String(c.id) === String(pendingCourseId)) || null
+    : null;
   const selectedCourse =
     activeCourses.find(course => String(course.id) === String(courseId)) || activeCourses[0];
   const [message, setMessage] = useState(route.params?.confirmation || '');
@@ -180,11 +186,11 @@ function LearningScreen({ route, navigation }) {
                 ? 'Perfil do estudante'
                 : 'Catálogo de cursos';
 
-  const navigate = (tab, nextCourseId = courseId, confirmation, { push = false } = {}) => {
-    if (tab === activeTab && String(nextCourseId) === String(courseId)) return;
+  const navigate = (tab, nextCourseId = courseId, confirmation, { push = false, pendingCourseId: nextPending = null } = {}) => {
+    if (tab === activeTab && String(nextCourseId) === String(courseId) && !nextPending) return;
     setMessage('');
     clearNotice();
-    const params = { courseId: nextCourseId, confirmation };
+    const params = { courseId: nextCourseId, confirmation, pendingCourseId: nextPending };
     if (push) {
       navigation.push(tab, params);
     } else {
@@ -239,6 +245,10 @@ function LearningScreen({ route, navigation }) {
       navigate('progress');
       return;
     }
+    if (!activePlan) {
+      navigate('plans', selectedCourse.id, undefined, { pendingCourseId: selectedCourse.id });
+      return;
+    }
     if (!(await enrollCourse(selectedCourse))) {
       triggerHaptic('error');
       return;
@@ -247,7 +257,7 @@ function LearningScreen({ route, navigation }) {
     navigate(
       'progress',
       courseId,
-      `Matrícula em "${selectedCourse.title}" confirmada (modo demonstração, sem cobrança).`,
+      `Matrícula em "${selectedCourse.title}" confirmada pelo plano ${activePlan.name} (modo demonstração).`,
     );
   };
 
@@ -328,6 +338,8 @@ function LearningScreen({ route, navigation }) {
                   completed={completed[selectedCourse.id] || []}
                   onComplete={finishModule}
                   onSelectCourse={id => navigate('details', id)}
+                  activePlan={activePlan}
+                  onRequirePlan={course => navigate('plans', course.id, undefined, { pendingCourseId: course.id })}
                 />
               )}
               {activeTab === 'progress' && (
@@ -344,9 +356,21 @@ function LearningScreen({ route, navigation }) {
               {activeTab === 'plans' && (
                 <PlansScreen
                   selectedId={planId}
+                  pendingCourse={pendingCourse}
                   onSelect={async plan => {
                     if (!(await selectPlan(plan.id))) return;
-                    notify(`Plano ${plan.name} selecionado em modo demonstração. Nenhuma cobrança realizada.`);
+                    if (pendingCourse && !enrolled.includes(pendingCourse.id)) {
+                      await enrollCourse(pendingCourse);
+                      triggerHaptic('success');
+                      navigate(
+                        'details',
+                        pendingCourse.id,
+                        `Plano ${plan.name} ativado! Curso "${pendingCourse.title}" desbloqueado e matrícula confirmada.`,
+                        { push: true },
+                      );
+                      return;
+                    }
+                    notify(`Plano ${plan.name} ativado em modo demonstração! Todos os cursos e PDFs foram liberados.`);
                   }}
                 />
               )}
