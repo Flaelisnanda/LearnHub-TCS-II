@@ -19,7 +19,12 @@ export function CertificateModal({ visible, certificate, onClose }) {
   if (!certificate) return null;
 
   const issuedDate = new Date(certificate.issuedAt || Date.now()).toLocaleDateString('pt-BR');
-  const fullPdfUrl = resolveDeviceMediaUrl(certificate.pdfUrl);
+  const queryParams = new URLSearchParams({
+    code: certificate.code || '',
+    courseId: String(certificate.courseId || 1),
+    studentName: certificate.studentName || 'Aluno LearnHub',
+  }).toString();
+  const fullPdfUrl = resolveDeviceMediaUrl(`/api/media/certificate?${queryParams}`);
 
   const handleOpenPdf = async () => {
     if (!fullPdfUrl) return;
@@ -31,18 +36,10 @@ export function CertificateModal({ visible, certificate, onClose }) {
       return;
     }
     try {
-      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timer = controller ? setTimeout(() => controller.abort(), 2000) : null;
-      try {
-        const probe = await fetch(fullPdfUrl, { method: 'HEAD', signal: controller?.signal });
-        if (!probe.ok) throw new Error('HTTP ' + probe.status);
-      } finally {
-        if (timer) clearTimeout(timer);
-      }
       await Linking.openURL(fullPdfUrl);
     } catch {
       triggerHaptic('error');
-      setPdfNotice('Não foi possível baixar o PDF pela rede local neste celular. O certificado completo já está exibido acima e pode ser compartilhado!');
+      setPdfNotice('Não foi possível abrir o navegador externo. O certificado completo já está exibido acima e pode ser compartilhado!');
     }
   };
 

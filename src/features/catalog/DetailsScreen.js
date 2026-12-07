@@ -54,6 +54,7 @@ export function DetailsScreen({
   const [activeLesson, setActiveLesson] = useState(null); // { lesson, moduleIndex }
   const [activeCertificate, setActiveCertificate] = useState(null);
   const [lockedNotice, setLockedNotice] = useState('');
+  const [showMoreDetails, setShowMoreDetails] = useState(false);
 
   const hasPlanAccess = enrolled || Boolean(activePlan);
 
@@ -62,6 +63,7 @@ export function DetailsScreen({
     setActiveLesson(null);
     setActiveCertificate(null);
     setLockedNotice('');
+    setShowMoreDetails(false);
   }, [course.id]);
 
   const allExpanded = openSections.length === course.modules.length;
@@ -529,13 +531,13 @@ export function DetailsScreen({
               })}
             </View>
 
-            {/* Learning Outcomes Card */}
+            {/* Learning Outcomes Card with Ver mais / Ver menos */}
             <View style={styles.whatYouLearnBox}>
               <Text accessibilityRole="header" style={[styles.sectionTitle, { marginTop: 0 }]}>
                 Competências desenvolvidas neste curso
               </Text>
               <View style={styles.outcomesGrid}>
-                {outcomes.map(item => (
+                {(showMoreDetails ? outcomes : outcomes.slice(0, 2)).map(item => (
                   <View
                     key={item}
                     style={[styles.outcomeItem, { width: isWide ? '50%' : '100%' }]}
@@ -545,6 +547,25 @@ export function DetailsScreen({
                   </View>
                 ))}
               </View>
+              {outcomes.length > 2 && (
+                <Action
+                  style={{ alignSelf: 'flex-start', minHeight: 34, paddingVertical: 4 }}
+                  onPress={() => setShowMoreDetails(current => !current)}
+                  accessibilityLabel={showMoreDetails ? 'Ver menos detalhes do curso' : 'Ver mais detalhes do curso'}
+                  accessibilityState={{ expanded: showMoreDetails }}
+                >
+                  <View style={styles.inlineRow}>
+                    <Text style={styles.linkButtonText}>
+                      {showMoreDetails ? 'Ver menos' : `Ver mais (+${outcomes.length - 2} competências)`}
+                    </Text>
+                    {showMoreDetails ? (
+                      <ChevronUp accessible={false} importantForAccessibility="no" size={15} color={COLORS.primary} />
+                    ) : (
+                      <ChevronDown accessible={false} importantForAccessibility="no" size={15} color={COLORS.primary} />
+                    )}
+                  </View>
+                </Action>
+              )}
             </View>
 
             {!isWide && enrollmentCard}

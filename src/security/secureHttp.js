@@ -2,14 +2,20 @@
 // prevents leaking tokens or sensitive headers in error messages.
 
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+const PRIVATE_LAN_PATTERN = /^(10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3})$/;
 
 export function isLoopbackHost(hostname) {
   return LOOPBACK_HOSTS.has(String(hostname || '').toLowerCase());
 }
 
+export function isPrivateLanHost(hostname) {
+  return PRIVATE_LAN_PATTERN.test(String(hostname || '').trim());
+}
+
 /**
- * Validates that a target URL uses HTTPS. Loopback HTTP is only permitted when
- * `allowLocalHttp` is explicitly enabled (for the local development backend).
+ * Validates that a target URL uses HTTPS. Loopback or local Wi-Fi LAN HTTP is
+ * only permitted when `allowLocalHttp` is explicitly enabled (for the local
+ * development backend accessed by web or physical Expo Go devices).
  */
 export function assertSecureUrl(rawUrl, { allowLocalHttp = false } = {}) {
   let parsed;
@@ -27,7 +33,11 @@ export function assertSecureUrl(rawUrl, { allowLocalHttp = false } = {}) {
     return parsed.toString();
   }
 
-  if (allowLocalHttp && parsed.protocol === 'http:' && isLoopbackHost(parsed.hostname)) {
+  if (
+    allowLocalHttp &&
+    parsed.protocol === 'http:' &&
+    (isLoopbackHost(parsed.hostname) || isPrivateLanHost(parsed.hostname))
+  ) {
     return parsed.toString();
   }
 

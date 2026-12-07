@@ -605,6 +605,39 @@ export function createServerApp({
     }
   });
 
+  app.get('/api/media/certificate', async (req, res) => {
+    try {
+      const code = String(req.query?.code ?? '').trim().replace(/[^A-Za-z0-9-]/g, '');
+      const courseId = Number(req.query?.courseId);
+      const studentName = String(req.query?.studentName ?? 'Aluno LearnHub').trim() || 'Aluno LearnHub';
+      if (!code) {
+        return res.status(400).json({ error: 'Código de certificado inválido.' });
+      }
+
+      const key = `certificates/${code}.pdf`;
+      let found = await storage.getObject(key);
+      if (!found) {
+        const course = getAllCourses().find(item => item.id === courseId) || courses[0];
+        const pdfBuffer = generateCertificatePdf({
+          code,
+          studentName,
+          courseTitle: course.title,
+          instructorName: course.author,
+          duration: course.duration,
+          issuedAt: new Date().toISOString(),
+        });
+        await storage.putObject({ key, buffer: pdfBuffer, contentType: 'application/pdf' });
+        found = await storage.getObject(key);
+      }
+
+      res.removeHeader('X-Frame-Options');
+      res.setHeader('Content-Disposition', `inline; filename="certificado-${code}.pdf"`);
+      return sendBufferWithRange(req, res, found.buffer, 'application/pdf', found.provider);
+    } catch (error) {
+      return res.status(400).json({ error: error.message || 'Erro ao gerar PDF do certificado.' });
+    }
+  });
+
   app.get('/api/media/file', async (req, res) => {
     try {
       const key = String(req.query?.key ?? '');

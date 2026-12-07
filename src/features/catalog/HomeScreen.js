@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Image, Platform, Text, TextInput, View, useWindowDimensions } from 'react-native';
-import { ArrowRight, Clock3, Code2, Compass, MessageSquareQuote, Palette, Search, Target } from 'lucide-react-native';
+import { ArrowRight, ChevronDown, ChevronUp, Clock3, Code2, Compass, MessageSquareQuote, Palette, Search, Target } from 'lucide-react-native';
 import { Action } from '../../shared/components/Action.js';
 import { SkeletonCard } from '../../shared/components/SkeletonCard.js';
 import { StatusBanner } from '../../shared/components/StatusBanner.js';
@@ -59,6 +59,16 @@ export function HomeScreen({ isFocused, onOpenCourse }) {
   const [externalStatus, setExternalStatus] = useState('loading');
   const [externalPosts, setExternalPosts] = useState([]);
   const [externalError, setExternalError] = useState('');
+  const initialPageSize = isDesktop ? 4 : 3;
+  const [visibleLimit, setVisibleLimit] = useState(initialPageSize);
+
+  useEffect(() => {
+    setVisibleLimit(isDesktop ? 4 : 3);
+  }, [query, category, isDesktop]);
+
+  const displayedCourses = visibleCourses.slice(0, visibleLimit);
+  const remainingCourses = Math.max(0, visibleCourses.length - displayedCourses.length);
+  const canCollapseCourses = visibleCourses.length > initialPageSize && displayedCourses.length > initialPageSize;
 
   const loadExternalPosts = async () => {
     setExternalStatus('loading');
@@ -325,7 +335,7 @@ export function HomeScreen({ isFocused, onOpenCourse }) {
 
       {/* Responsive Course Grid */}
       <View style={styles.courseGrid}>
-        {visibleCourses.map(course => {
+        {displayedCourses.map(course => {
           const isEnrolled = enrolled.includes(course.id);
           const pct = isEnrolled ? percentageOf(course) : 0;
           return (
@@ -399,6 +409,45 @@ export function HomeScreen({ isFocused, onOpenCourse }) {
           );
         })}
       </View>
+
+      {(remainingCourses > 0 || canCollapseCourses) && (
+        <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 10, marginTop: -6, marginBottom: 24 }}>
+          {remainingCourses > 0 && (
+            <Action
+              style={[styles.outlineButton, { paddingHorizontal: 18, paddingVertical: 10 }]}
+              accessibilityLabel={`Ver mais cursos, ${remainingCourses} restante(s)`}
+              accessibilityHint="Carrega mais cursos na grade do catálogo"
+              onPress={() => {
+                const next = visibleLimit + 4;
+                setVisibleLimit(next);
+                announce(`Exibindo ${Math.min(next, visibleCourses.length)} de ${visibleCourses.length} cursos.`);
+              }}
+            >
+              <View style={styles.inlineRow}>
+                <Text style={styles.outlineButtonText}>
+                  Ver mais cursos (+{remainingCourses})
+                </Text>
+                <ChevronDown accessible={false} importantForAccessibility="no" size={16} color={COLORS.primary} />
+              </View>
+            </Action>
+          )}
+          {canCollapseCourses && (
+            <Action
+              style={[styles.outlineButton, { paddingHorizontal: 16, paddingVertical: 10 }]}
+              accessibilityLabel="Ver menos cursos"
+              onPress={() => {
+                setVisibleLimit(initialPageSize);
+                announce(`Exibindo os ${initialPageSize} primeiros cursos.`);
+              }}
+            >
+              <View style={styles.inlineRow}>
+                <Text style={styles.outlineButtonText}>Ver menos</Text>
+                <ChevronUp accessible={false} importantForAccessibility="no" size={16} color={COLORS.muted} />
+              </View>
+            </Action>
+          )}
+        </View>
+      )}
 
       {/* External HTTPS Community Feed (Etapa 6 & Etapa 8) */}
       <View style={styles.externalCard}>

@@ -75,22 +75,13 @@ export function LessonPdfViewer({ course, lesson, moduleIndex }) {
     }
 
     try {
-      // Quick reachability check so user gets friendly feedback instead of a blank Safari error
-      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timer = controller ? setTimeout(() => controller.abort(), 2000) : null;
-      try {
-        const probe = await fetch(pdfUrl, { method: 'HEAD', signal: controller?.signal });
-        if (!probe.ok) throw new Error('HTTP ' + probe.status);
-      } finally {
-        if (timer) clearTimeout(timer);
-      }
       await Linking.openURL(pdfUrl);
       announce('Abrindo arquivo PDF completo no navegador.');
     } catch {
       triggerHaptic('error');
       setStatusMessage({
         variant: 'warning',
-        text: 'O navegador do celular não alcançou a porta 3001 neste Wi-Fi (firewall ou servidor parado). Você pode ler toda a apostila direto aqui no leitor integrado abaixo!',
+        text: 'Não foi possível abrir o navegador externo. Você pode ler toda a apostila direto aqui no leitor integrado abaixo!',
       });
     }
   };
