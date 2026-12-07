@@ -89,11 +89,8 @@ export function ProfileScreen({ onAnnounce, onExplore, onOpenInstructor }) {
 
       {/* Photo Card */}
       <View style={[styles.progressCard, { padding: 16, marginBottom: 14 }]}>
-        <Text accessibilityRole="header" style={compactHeading}>
-          Foto de perfil (câmera ou galeria)
-        </Text>
-        <Text style={[styles.description, { fontSize: 13, lineHeight: 19, marginBottom: 12 }]}>
-          A permissão do sistema é solicitada somente ao acionar o recurso. Caso seja recusada, o app continua funcionando normalmente.
+        <Text accessibilityRole="header" style={[compactHeading, { marginBottom: 12 }]}>
+          Foto de perfil
         </Text>
 
         {!photoSupport.camera && <StatusBanner variant="warning" message={photoSupport.message} />}

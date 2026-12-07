@@ -55,6 +55,7 @@ export function DetailsScreen({
   const [activeCertificate, setActiveCertificate] = useState(null);
   const [lockedNotice, setLockedNotice] = useState('');
   const [showMoreDetails, setShowMoreDetails] = useState(false);
+  const [expandedHeaderDesc, setExpandedHeaderDesc] = useState(false);
 
   const hasPlanAccess = enrolled || Boolean(activePlan);
 
@@ -64,6 +65,7 @@ export function DetailsScreen({
     setActiveCertificate(null);
     setLockedNotice('');
     setShowMoreDetails(false);
+    setExpandedHeaderDesc(false);
   }, [course.id]);
 
   const allExpanded = openSections.length === course.modules.length;
@@ -245,11 +247,30 @@ export function DetailsScreen({
               {course.title}
             </Text>
             <Text
-              numberOfLines={isWide ? 3 : 2}
-              style={[styles.detailsSubtitle, !isWide && { fontSize: 14, lineHeight: 20, marginBottom: 10 }]}
+              numberOfLines={expandedHeaderDesc ? undefined : isWide ? 3 : 2}
+              style={[styles.detailsSubtitle, !isWide && { fontSize: 14, lineHeight: 20, marginBottom: 4 }]}
             >
-              {course.subtitle || course.description}
+              {expandedHeaderDesc && course.description && course.description !== course.subtitle
+                ? `${course.subtitle ? `${course.subtitle} ` : ''}${course.description}`
+                : course.subtitle || course.description}
             </Text>
+            <Action
+              style={{ alignSelf: 'flex-start', minHeight: 32, paddingVertical: 2, marginBottom: 8 }}
+              onPress={() => setExpandedHeaderDesc(current => !current)}
+              accessibilityLabel={expandedHeaderDesc ? 'Ver menos sobre o curso' : 'Ver mais sobre o curso'}
+              accessibilityState={{ expanded: expandedHeaderDesc }}
+            >
+              <View style={styles.inlineRow}>
+                <Text style={{ color: '#5EEAD4', fontSize: 13, fontWeight: '800' }}>
+                  {expandedHeaderDesc ? 'Ver menos' : 'Ver mais'}
+                </Text>
+                {expandedHeaderDesc ? (
+                  <ChevronUp accessible={false} importantForAccessibility="no" size={14} color="#5EEAD4" />
+                ) : (
+                  <ChevronDown accessible={false} importantForAccessibility="no" size={14} color="#5EEAD4" />
+                )}
+              </View>
+            </Action>
 
             <View
               accessible

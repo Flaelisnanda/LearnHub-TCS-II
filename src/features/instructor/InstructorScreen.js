@@ -181,10 +181,10 @@ export function InstructorScreen({ onOpenCourse }) {
         {/* Live S3 / LocalStack Status Card */}
         <View style={[styles.progressCard, { marginBottom: 20 }]}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-            <View style={{ flex: 1, minWidth: 220 }}>
-              <View style={styles.inlineRow}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <View style={[styles.inlineRow, { alignItems: 'flex-start' }]}>
                 <HardDrive accessible={false} importantForAccessibility="no" size={18} color={COLORS.primary} />
-                <Text style={styles.courseTitle}>
+                <Text style={[styles.courseTitle, { flex: 1, flexShrink: 1, fontSize: 15 }]}>
                   Status do Armazenamento: {storageStatus.s3Online ? 'AWS S3 (LocalStack Online)' : 'Fallback Local (data/media)'}
                 </Text>
               </View>
