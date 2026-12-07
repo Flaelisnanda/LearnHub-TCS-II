@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Linking, Platform, Text, View } from 'react-native';
+import { Linking, Platform, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { Check, ChevronLeft, ChevronRight, Download, FileText, HardDrive, ZoomIn, ZoomOut } from 'lucide-react-native';
 import { Action } from '../../shared/components/Action.js';
 import { StatusBanner } from '../../shared/components/StatusBanner.js';
@@ -44,6 +44,8 @@ const CODE_SNIPPETS_BY_CATEGORY = {
 };
 
 export function LessonPdfViewer({ course, lesson, moduleIndex }) {
+  const { width } = useWindowDimensions();
+  const isCompact = width < 560;
   const [page, setPage] = useState(1);
   const [zoom, setZoom] = useState(1);
   const [showLivePdf, setShowLivePdf] = useState(false);
@@ -90,8 +92,8 @@ export function LessonPdfViewer({ course, lesson, moduleIndex }) {
   const fontSizeHeading = Math.round(18 * zoom);
 
   return (
-    <View style={styles.pdfStage}>
-      <View style={styles.pdfSheet}>
+    <View style={[styles.pdfStage, isCompact && { padding: 12 }]}>
+      <View style={[styles.pdfSheet, isCompact && { padding: 14 }]}>
         {/* PDF Toolbar */}
         <View
           style={{
@@ -100,13 +102,13 @@ export function LessonPdfViewer({ course, lesson, moduleIndex }) {
             justifyContent: 'space-between',
             alignItems: 'center',
             gap: 10,
-            paddingBottom: 14,
-            marginBottom: 16,
+            paddingBottom: 12,
+            marginBottom: 14,
             borderBottomWidth: 1,
             borderBottomColor: COLORS.border,
           }}
         >
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, minWidth: 200 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, minWidth: isCompact ? '100%' : 200 }}>
             <View style={[styles.brandLogoBox, { width: 38, height: 38, borderRadius: 10 }]}>
               <FileText accessible={false} importantForAccessibility="no" size={20} color="#FFF" />
             </View>
@@ -184,7 +186,7 @@ export function LessonPdfViewer({ course, lesson, moduleIndex }) {
             }}
           >
             {/* PDF Document Page Header */}
-            <View style={{ backgroundColor: COLORS.primary, padding: 18 }}>
+            <View style={{ backgroundColor: COLORS.primary, padding: isCompact ? 14 : 18 }}>
               <Text style={{ color: '#CCFBF1', fontSize: 11, fontWeight: '800', letterSpacing: 0.7 }}>
                 LEARNHUB • APOSTILA DIGITAL OFICIAL • PÁGINA {page} DE 2
               </Text>
@@ -198,7 +200,7 @@ export function LessonPdfViewer({ course, lesson, moduleIndex }) {
 
             {/* Page 1: Concepts & Annotated Code */}
             {page === 1 ? (
-              <View style={{ padding: 20, gap: 14 }}>
+              <View style={{ padding: isCompact ? 14 : 20, gap: 14 }}>
                 <Text style={{ color: COLORS.ink, fontSize: fontSizeHeading - 2, fontWeight: '800' }}>
                   1. Visão geral e objetivos do módulo
                 </Text>
@@ -213,29 +215,33 @@ export function LessonPdfViewer({ course, lesson, moduleIndex }) {
                   style={{
                     backgroundColor: '#0F172A',
                     borderRadius: 10,
-                    padding: 14,
+                    padding: isCompact ? 12 : 14,
                     borderWidth: 1,
                     borderColor: '#1E293B',
                   }}
                 >
-                  {snippet.map((line, idx) => (
-                    <Text
-                      key={idx}
-                      style={{
-                        color: line.trim().startsWith('//') ? '#4ADE80' : '#E2E8F0',
-                        fontSize: Math.max(11, Math.round(12 * zoom)),
-                        fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
-                        lineHeight: 19,
-                      }}
-                    >
-                      {line || ' '}
-                    </Text>
-                  ))}
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                    <View>
+                      {snippet.map((line, idx) => (
+                        <Text
+                          key={idx}
+                          style={{
+                            color: line.trim().startsWith('//') ? '#4ADE80' : '#E2E8F0',
+                            fontSize: Math.max(11, Math.round(12 * zoom)),
+                            fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+                            lineHeight: 19,
+                          }}
+                        >
+                          {line || ' '}
+                        </Text>
+                      ))}
+                    </View>
+                  </ScrollView>
                 </View>
               </View>
             ) : (
               /* Page 2: Checklist & Practical Exercise */
-              <View style={{ padding: 20, gap: 14 }}>
+              <View style={{ padding: isCompact ? 14 : 20, gap: 14 }}>
                 <Text style={{ color: COLORS.ink, fontSize: fontSizeHeading - 2, fontWeight: '800' }}>
                   3. Checklist de revisão do módulo
                 </Text>
@@ -259,7 +265,7 @@ export function LessonPdfViewer({ course, lesson, moduleIndex }) {
                   style={{
                     backgroundColor: COLORS.primaryTint,
                     borderRadius: 12,
-                    padding: 16,
+                    padding: isCompact ? 14 : 16,
                     borderWidth: 1,
                     borderColor: COLORS.primarySoft,
                     marginTop: 6,
@@ -282,46 +288,76 @@ export function LessonPdfViewer({ course, lesson, moduleIndex }) {
               </View>
             )}
 
-            {/* Page Navigation Footer */}
+            {/* Page Navigation Footer — responsive, never clipped on mobile */}
             <View
               style={{
-                flexDirection: 'row',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                paddingHorizontal: 16,
+                paddingHorizontal: isCompact ? 12 : 16,
                 paddingVertical: 12,
+                gap: 10,
                 backgroundColor: COLORS.canvas,
                 borderTopWidth: 1,
                 borderTopColor: COLORS.border,
               }}
             >
-              <Action
-                style={[styles.outlineButton, { paddingVertical: 7, paddingHorizontal: 12 }]}
-                disabled={page === 1}
-                onPress={() => setPage(1)}
-                accessibilityLabel="Página anterior da apostila"
-              >
-                <View style={styles.inlineRow}>
-                  <ChevronLeft accessible={false} importantForAccessibility="no" size={15} color={COLORS.ink} />
-                  <Text style={[styles.outlineButtonText, { fontSize: 13 }]}>Página 1</Text>
-                </View>
-              </Action>
-
-              <Text style={styles.metaText}>
-                Página {page} de 2 • {Math.round(zoom * 100)}%
+              <Text style={[styles.metaText, { textAlign: 'center', fontWeight: '700' }]}>
+                Página {page} de 2 • Zoom {Math.round(zoom * 100)}%
               </Text>
 
-              <Action
-                style={[styles.outlineButton, { paddingVertical: 7, paddingHorizontal: 12 }]}
-                disabled={page === 2}
-                onPress={() => setPage(2)}
-                accessibilityLabel="Próxima página da apostila"
-              >
-                <View style={styles.inlineRow}>
-                  <Text style={[styles.outlineButtonText, { fontSize: 13 }]}>Página 2</Text>
-                  <ChevronRight accessible={false} importantForAccessibility="no" size={15} color={COLORS.ink} />
-                </View>
-              </Action>
+              <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+                <Action
+                  style={[
+                    page === 2 ? styles.primaryButton : styles.outlineButton,
+                    { flex: 1, minHeight: 42, paddingVertical: 8, paddingHorizontal: 10 },
+                  ]}
+                  disabled={page === 1}
+                  onPress={() => setPage(1)}
+                  accessibilityLabel="Ir para Página 1 da apostila"
+                >
+                  <View style={[styles.inlineRow, { justifyContent: 'center' }]}>
+                    <ChevronLeft
+                      accessible={false}
+                      importantForAccessibility="no"
+                      size={15}
+                      color={page === 2 ? '#FFFFFF' : COLORS.ink}
+                    />
+                    <Text
+                      style={[
+                        page === 2 ? styles.primaryButtonText : styles.outlineButtonText,
+                        { fontSize: 13 },
+                      ]}
+                    >
+                      Página 1
+                    </Text>
+                  </View>
+                </Action>
+
+                <Action
+                  style={[
+                    page === 1 ? styles.primaryButton : styles.outlineButton,
+                    { flex: 1, minHeight: 42, paddingVertical: 8, paddingHorizontal: 10 },
+                  ]}
+                  disabled={page === 2}
+                  onPress={() => setPage(2)}
+                  accessibilityLabel="Ir para Página 2 da apostila"
+                >
+                  <View style={[styles.inlineRow, { justifyContent: 'center' }]}>
+                    <Text
+                      style={[
+                        page === 1 ? styles.primaryButtonText : styles.outlineButtonText,
+                        { fontSize: 13 },
+                      ]}
+                    >
+                      Página 2
+                    </Text>
+                    <ChevronRight
+                      accessible={false}
+                      importantForAccessibility="no"
+                      size={15}
+                      color={page === 1 ? '#FFFFFF' : COLORS.ink}
+                    />
+                  </View>
+                </Action>
+              </View>
             </View>
           </View>
         )}

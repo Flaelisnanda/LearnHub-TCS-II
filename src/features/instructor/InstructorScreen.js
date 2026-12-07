@@ -178,34 +178,34 @@ export function InstructorScreen({ onOpenCourse }) {
 
         {feedback && <StatusBanner variant={feedback.variant} message={feedback.message} />}
 
-        {/* Live S3 / LocalStack Status Card */}
-        <View style={[styles.progressCard, { marginBottom: 20 }]}>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+        {/* Compact S3 / LocalStack Status Bar */}
+        <View style={[styles.progressCard, { padding: 14, marginBottom: 16 }]}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
             <View style={{ flex: 1, minWidth: 0 }}>
-              <View style={[styles.inlineRow, { alignItems: 'flex-start' }]}>
-                <HardDrive accessible={false} importantForAccessibility="no" size={18} color={COLORS.primary} />
-                <Text style={[styles.courseTitle, { flex: 1, flexShrink: 1, fontSize: 15 }]}>
-                  Status do Armazenamento: {storageStatus.s3Online ? 'AWS S3 (LocalStack Online)' : 'Fallback Local (data/media)'}
+              <View style={[styles.inlineRow, { flexWrap: 'wrap', gap: 6 }]}>
+                <HardDrive accessible={false} importantForAccessibility="no" size={16} color={COLORS.primary} />
+                <Text style={{ color: COLORS.ink, fontSize: 14, fontWeight: '800' }}>
+                  Storage S3
                 </Text>
+                <View style={storageStatus.s3Online ? styles.badgeNew : styles.courseCategoryPill}>
+                  <Text style={storageStatus.s3Online ? styles.badgeNewText : styles.courseCategoryText}>
+                    {storageStatus.s3Online ? 'LocalStack Online' : 'Modo Local'}
+                  </Text>
+                </View>
               </View>
-              <Text style={[styles.metaText, { marginTop: 4 }]}>
-                Bucket: s3://{storageStatus.bucket} • Endpoint: {storageStatus.endpoint}
-              </Text>
-              <Text style={[styles.metaText, { marginTop: 2 }]}>
-                {storageStatus.s3Online
-                  ? 'Conectado ao container LocalStack S3 na porta 4566 com assinatura AWS SigV4.'
-                  : 'LocalStack desligado no momento — arquivos são gravados e servidos automaticamente em data/media.'}
+              <Text style={[styles.metaText, { marginTop: 4 }]} numberOfLines={1}>
+                s3://{storageStatus.bucket}
               </Text>
             </View>
 
             <Action
-              style={styles.outlineButton}
+              style={[styles.outlineButton, { paddingVertical: 8, paddingHorizontal: 10, minHeight: 38 }]}
               onPress={refreshS3Status}
-              accessibilityLabel="Verificar conexão com LocalStack S3"
+              accessibilityLabel="Atualizar status do LocalStack S3"
             >
               <View style={styles.inlineRow}>
-                <RefreshCw accessible={false} importantForAccessibility="no" size={15} color={COLORS.ink} />
-                <Text style={styles.outlineButtonText}>Verificar S3</Text>
+                <RefreshCw accessible={false} importantForAccessibility="no" size={14} color={COLORS.ink} />
+                <Text style={[styles.outlineButtonText, { fontSize: 12 }]}>Atualizar</Text>
               </View>
             </Action>
           </View>

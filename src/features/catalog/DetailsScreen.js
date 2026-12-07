@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Image, Modal, Platform, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   ArrowLeft,
+  ArrowRight,
   Award,
   Check,
   ChevronDown,
@@ -56,6 +57,7 @@ export function DetailsScreen({
   const [lockedNotice, setLockedNotice] = useState('');
   const [showMoreDetails, setShowMoreDetails] = useState(false);
   const [expandedHeaderDesc, setExpandedHeaderDesc] = useState(false);
+  const modalScrollRef = useRef(null);
 
   const hasPlanAccess = enrolled || Boolean(activePlan);
 
@@ -98,7 +100,18 @@ export function DetailsScreen({
     }
     setLockedNotice('');
     setActiveLesson({ lesson, moduleIndex });
+    modalScrollRef.current?.scrollTo?.({ y: 0, animated: true });
     announce(`Abrindo ${lesson.title}`);
+  };
+
+  const goToNextModule = currentModuleIndex => {
+    const nextIdx = currentModuleIndex + 1;
+    if (nextIdx >= course.modules.length) return;
+    setOpenSections(current => (current.includes(nextIdx) ? current : [...current, nextIdx]));
+    const nextLessons = getModuleLessons(course, nextIdx);
+    if (nextLessons.length > 0) {
+      openLesson(nextLessons[0], nextIdx);
+    }
   };
 
   const handlePrimaryCourseAction = () => {
@@ -530,7 +543,12 @@ export function DetailsScreen({
                         })}
 
                         {enrolled && (
-                          <View style={styles.moduleFooterRow}>
+                          <View
+                            style={[
+                              styles.moduleFooterRow,
+                              { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
+                            ]}
+                          >
                             <Action
                               accessibilityLabel={`${isDone ? 'Módulo concluído' : 'Concluir módulo'}: ${module}`}
                               accessibilityHint="Registra a conclusão deste módulo no seu progresso"
@@ -543,6 +561,33 @@ export function DetailsScreen({
                                 {isDone ? '✓ Módulo concluído' : 'Marcar módulo como concluído'}
                               </Text>
                             </Action>
+
+                            {isDone && index + 1 < course.modules.length && (
+                              <Action
+                                style={[styles.primaryButton, { paddingVertical: 8, paddingHorizontal: 14, minHeight: 38 }]}
+                                onPress={() => goToNextModule(index)}
+                                accessibilityLabel={`Ir para o próximo módulo: Módulo ${index + 2}, ${course.modules[index + 1]}`}
+                              >
+                                <Text style={[styles.primaryButtonText, { fontSize: 13 }]}>
+                                  Ir para o Módulo {index + 2}
+                                </Text>
+                                <ArrowRight accessible={false} importantForAccessibility="no" size={15} color="#FFF" />
+                              </Action>
+                            )}
+
+                            {isDone && index + 1 === course.modules.length && progressPct === 100 && (
+                              <Action
+                                style={[
+                                  styles.primaryButton,
+                                  { paddingVertical: 8, paddingHorizontal: 14, minHeight: 38, backgroundColor: COLORS.ink },
+                                ]}
+                                onPress={handleOpenCertificate}
+                                accessibilityLabel={`Emitir certificado de conclusão do curso ${course.title}`}
+                              >
+                                <Award accessible={false} importantForAccessibility="no" size={15} color="#5EEAD4" />
+                                <Text style={[styles.primaryButtonText, { fontSize: 13 }]}>Emitir Certificado</Text>
+                              </Action>
+                            )}
                           </View>
                         )}
                       </View>
@@ -670,7 +715,7 @@ export function DetailsScreen({
 
             <SwipeBackView enabled onBack={closeLesson}>
               <View style={isWide ? styles.classroomBodyDesktop : { flex: 1, backgroundColor: COLORS.canvas }}>
-                <ScrollView style={styles.classroomMain}>
+                <ScrollView ref={modalScrollRef} style={styles.classroomMain}>
                   {activeLesson.lesson.type === 'video' ? (
                     <LessonVideoPlayer lesson={activeLesson.lesson} />
                   ) : (
@@ -681,33 +726,122 @@ export function DetailsScreen({
                     />
                   )}
 
-                  <View style={{ padding: 24, maxWidth: 820 }}>
-                    <Text accessibilityRole="header" style={[styles.sectionTitle, { marginTop: 0 }]}>
-                      Resumo da aula
-                    </Text>
-                    <Text style={styles.description}>{activeLesson.lesson.summary}</Text>
+                  <View style={{ padding: isWide ? 24 : 16, maxWidth: 820 }}>
+                    {(() => {
+                      const currentLessons = getModuleLessons(course, activeLesson.moduleIndex);
+                      const companionLesson =
+                        currentLessons.find(item => item.id !== activeLesson.lesson.id) || null;
+                      const currentDone = completed.includes(activeLesson.moduleIndex);
+                      const nextIdx = activeLesson.moduleIndex + 1;
+                      const hasNextModule = nextIdx < course.modules.length;
+                      const nextTitle = hasNextModule ? course.modules[nextIdx] : '';
 
-                    <Text accessibilityRole="header" style={styles.sectionTitle}>
-                      Roteiro de estudo
-                    </Text>
-                    {activeLesson.lesson.highlights.map(item => (
-                      <View key={item} style={styles.moduleItem}>
-                        <Check accessible={false} importantForAccessibility="no" size={16} color={COLORS.primary} />
-                        <Text style={styles.moduleText}>{item}</Text>
-                      </View>
-                    ))}
+                      return (
+                        <>
+                          {companionLesson && (
+                            <Action
+                              style={[
+                                styles.outlineButton,
+                                { marginBottom: 16, alignSelf: 'flex-start', paddingVertical: 9, paddingHorizontal: 14 },
+                              ]}
+                              onPress={() => openLesson(companionLesson, activeLesson.moduleIndex)}
+                              accessibilityLabel={
+                                companionLesson.type === 'pdf'
+                                  ? `Abrir apostila PDF do módulo ${activeLesson.moduleIndex + 1}`
+                                  : `Assistir videoaula do módulo ${activeLesson.moduleIndex + 1}`
+                              }
+                            >
+                              <View style={styles.inlineRow}>
+                                {companionLesson.type === 'pdf' ? (
+                                  <FileText accessible={false} importantForAccessibility="no" size={15} color={COLORS.primary} />
+                                ) : (
+                                  <PlayCircle accessible={false} importantForAccessibility="no" size={15} color={COLORS.primary} />
+                                )}
+                                <Text style={[styles.outlineButtonText, { fontSize: 13 }]}>
+                                  {companionLesson.type === 'pdf'
+                                    ? 'Abrir Apostila PDF deste módulo'
+                                    : 'Assistir Videoaula deste módulo'}
+                                </Text>
+                              </View>
+                            </Action>
+                          )}
 
-                    {enrolled && !completed.includes(activeLesson.moduleIndex) && (
-                      <Action
-                        style={[styles.primaryButton, { marginTop: 16, alignSelf: 'flex-start' }]}
-                        onPress={() => onComplete(activeLesson.moduleIndex)}
-                        accessibilityLabel="Concluir este módulo"
-                      >
-                        <Text style={styles.primaryButtonText}>
-                          ✓ Concluir módulo {activeLesson.moduleIndex + 1}
-                        </Text>
-                      </Action>
-                    )}
+                          <Text accessibilityRole="header" style={[styles.sectionTitle, { marginTop: 0 }]}>
+                            Resumo da aula
+                          </Text>
+                          <Text style={styles.description}>{activeLesson.lesson.summary}</Text>
+
+                          <Text accessibilityRole="header" style={styles.sectionTitle}>
+                            Roteiro de estudo
+                          </Text>
+                          {activeLesson.lesson.highlights.map(item => (
+                            <View key={item} style={styles.moduleItem}>
+                              <Check accessible={false} importantForAccessibility="no" size={16} color={COLORS.primary} />
+                              <Text style={styles.moduleText}>{item}</Text>
+                            </View>
+                          ))}
+
+                          {enrolled && !currentDone && (
+                            <Action
+                              style={[styles.primaryButton, { marginTop: 18, alignSelf: isWide ? 'flex-start' : 'stretch' }]}
+                              onPress={() => onComplete(activeLesson.moduleIndex)}
+                              accessibilityLabel={`Concluir módulo ${activeLesson.moduleIndex + 1}`}
+                            >
+                              <Check accessible={false} importantForAccessibility="no" size={16} color="#FFF" />
+                              <Text style={styles.primaryButtonText}>
+                                Concluir módulo {activeLesson.moduleIndex + 1}
+                              </Text>
+                            </Action>
+                          )}
+
+                          {enrolled && currentDone && (
+                            <View
+                              style={{
+                                marginTop: 18,
+                                padding: 16,
+                                borderRadius: 14,
+                                backgroundColor: COLORS.primaryTint,
+                                borderWidth: 1,
+                                borderColor: COLORS.primarySoft,
+                                gap: 12,
+                              }}
+                            >
+                              <View style={styles.inlineRow}>
+                                <Check accessible={false} importantForAccessibility="no" size={18} color={COLORS.primaryDark} />
+                                <Text style={{ color: COLORS.primaryDark, fontWeight: '800', fontSize: 15, flex: 1 }}>
+                                  Módulo {activeLesson.moduleIndex + 1} concluído!
+                                </Text>
+                              </View>
+
+                              {hasNextModule ? (
+                                <Action
+                                  style={styles.primaryButton}
+                                  onPress={() => goToNextModule(activeLesson.moduleIndex)}
+                                  accessibilityLabel={`Avançar para o Módulo ${nextIdx + 1}: ${nextTitle}`}
+                                >
+                                  <Text style={[styles.primaryButtonText, { flexShrink: 1 }]} numberOfLines={1}>
+                                    Ir para o Módulo {nextIdx + 1}: {nextTitle}
+                                  </Text>
+                                  <ArrowRight accessible={false} importantForAccessibility="no" size={16} color="#FFF" />
+                                </Action>
+                              ) : progressPct === 100 ? (
+                                <Action
+                                  style={[styles.primaryButton, { backgroundColor: COLORS.ink }]}
+                                  onPress={() => {
+                                    closeLesson();
+                                    handleOpenCertificate();
+                                  }}
+                                  accessibilityLabel={`Emitir certificado de conclusão de ${course.title}`}
+                                >
+                                  <Award accessible={false} importantForAccessibility="no" size={16} color="#5EEAD4" />
+                                  <Text style={styles.primaryButtonText}>Emitir Certificado de Conclusão (100%)</Text>
+                                </Action>
+                              ) : null}
+                            </View>
+                          )}
+                        </>
+                      );
+                    })()}
                   </View>
                 </ScrollView>
 
