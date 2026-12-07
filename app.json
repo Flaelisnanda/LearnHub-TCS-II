@@ -14,16 +14,24 @@
       "**/*"
     ],
     "ios": {
+      "bundleIdentifier": "com.learnhub.tcs2",
+      "buildNumber": "1",
+      "supportsTablet": true,
       "infoPlist": {
         "NSCameraUsageDescription": "O LearnHub usa a câmera apenas para você tirar a foto do seu perfil de aluno. A foto é opcional e fica salva somente neste dispositivo.",
         "NSPhotoLibraryUsageDescription": "O LearnHub acessa suas fotos apenas para você escolher a foto do seu perfil de aluno. A foto é opcional e fica salva somente neste dispositivo."
       }
     },
     "android": {
+      "package": "com.learnhub.tcs2",
+      "versionCode": 1,
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.READ_MEDIA_IMAGES"
       ]
+    },
+    "extra": {
+      "privacyPolicyUrl": "https://github.com/Flaelisnanda/LearnHub-TCS-II/blob/main/docs/politica-privacidade.md"
     },
     "plugins": [
       "expo-status-bar",
